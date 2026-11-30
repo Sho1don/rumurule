@@ -366,11 +366,11 @@ fn supervise(
             eprintln!("[tun] {interface} disappeared");
             return shutdown(child);
         }
-        if let Some(limit) = max_runtime {
-            if started.elapsed() >= Duration::from_secs(limit) {
-                eprintln!("[tun] stopping after the {limit}s limit");
-                return shutdown(child);
-            }
+        if let Some(limit) = max_runtime
+            && started.elapsed() >= Duration::from_secs(limit)
+        {
+            eprintln!("[tun] stopping after the {limit}s limit");
+            return shutdown(child);
         }
         if STOP.load(Ordering::Relaxed) {
             eprintln!("[tun] stopping on signal");
@@ -605,10 +605,9 @@ fn validate(path: &Path) -> Result<Value, String> {
     if let Some(uid) = std::env::var("PKEXEC_UID")
         .ok()
         .and_then(|value| value.parse::<u32>().ok())
+        && metadata.uid() != uid
     {
-        if metadata.uid() != uid {
-            return Err("configuration file belongs to another user".into());
-        }
+        return Err("configuration file belongs to another user".into());
     }
     if metadata.mode() & 0o022 != 0 {
         return Err("configuration file is writable by other users".into());

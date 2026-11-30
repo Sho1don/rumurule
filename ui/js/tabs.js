@@ -1,5 +1,7 @@
 // Floating section dock: one visible view at a time, switchable by swipe.
 
+import { createDockPill } from "./dock-pill.js";
+
 const STORAGE_KEY = "rumurule.tab";
 const SCROLL_KEY = "rumurule.scroll";
 const DEFAULT_TAB = "home";
@@ -12,6 +14,7 @@ const FLICK_TIME = 280;
 const tabs = [...document.querySelectorAll("[data-tab]")];
 const names = tabs.map((tab) => tab.dataset.tab);
 const app = document.querySelector(".app");
+const dock = document.querySelector(".dock");
 
 let drag = null;
 
@@ -29,6 +32,21 @@ function adjacent(name, step) {
   return index >= 0 && index < names.length ? names[index] : null;
 }
 
+/** Which way the screen travels to reach `name`: -1 back, 1 forward, 0 stay. */
+function stepTo(name) {
+  const from = names.indexOf(activeTab());
+  const to = names.indexOf(name);
+  if (from < 0 || to < 0 || from === to) return 0;
+  return to > from ? 1 : -1;
+}
+
+const pill = createDockPill({
+  dock,
+  tabs,
+  activeTab,
+  onSelect: (name) => activate(name, { slide: stepTo(name) }),
+});
+
 function playSlide(name, step) {
   playClass(name, step > 0 ? "slide-from-right" : "slide-from-left", 300);
 }
@@ -39,8 +57,7 @@ function playFade(name) {
 
 /** Add `effect` for one run, then drop it so a later visit replays cleanly. */
 function playClass(name, effect, fallbackMs) {
-  // Clear leftovers: a view hidden mid-animation never fires animationend,
-  // so its class would replay on the next visit.
+  // Clear leftovers: a view hidden mid-animation never fires animationend, so its class would replay on the next visit.
   for (const tab of tabs) {
     viewOf(tab.dataset.tab).classList.remove(
       "slide-from-right",
@@ -59,9 +76,7 @@ function playClass(name, effect, fallbackMs) {
   setTimeout(clear, fallbackMs);
 }
 
-/** Scroll offsets per section, so a rebuilt window comes back where the last
-    one was: the tray closes the window instead of hiding it, and the process
-    that holds the DOM is stopped. */
+/** Scroll offsets per section, so a rebuilt window comes back where the last one was: the tray closes the window instead of hiding it, and the process that holds the DOM is stopped. */
 const scrollMemory = readScrolls();
 let scrollTimer = 0;
 
@@ -75,8 +90,7 @@ function readScrolls() {
 
 function saveScroll(name, top) {
   scrollMemory[name] = top;
-  // Writes go out in batches; the Rust side waits out the last flush before
-  // the web process is stopped.
+  // Writes go out in batches; the Rust side waits out the last flush before the web process is stopped.
   clearTimeout(scrollTimer);
   scrollTimer = setTimeout(() => {
     try {
@@ -111,6 +125,8 @@ function activate(name, { persist = true, slide = 0, fade = false } = {}) {
     viewOf(tab.dataset.tab).dataset.active = String(selected);
   }
 
+  pill.sync();
+
   if (persist) {
     try {
       localStorage.setItem(STORAGE_KEY, name);
@@ -121,8 +137,7 @@ function activate(name, { persist = true, slide = 0, fade = false } = {}) {
 
   restoreScroll(name);
 
-  // A drag carries direction: shared axis X. A plain click just surfaces the
-  // view as fade-through; the initial restore animates nothing.
+  // A swipe or a dock tap carries a direction and slides the view along X; a check fades through and the initial restore animates nothing.
   if (slide) playSlide(name, slide);
   else if (fade) playFade(name);
   else viewOf(name).classList.remove("slide-from-right", "slide-from-left", "fade-through");
@@ -197,12 +212,14 @@ function endDrag(event, cancelled = false) {
   if (target) activate(target, { slide: step });
 }
 
-/** Wire the dock, swipes and keyboard, then restore the last section. */
 /** Show a section from outside the dock, e.g. after starting a check. */
-export function showTab(name, options) {
-  activate(name, options);
+export function showTab(name, options = {}) {
+  // Without an explicit direction the view travels like a swipe would.
+  const slide = options.fade ? 0 : stepTo(name);
+  activate(name, { slide, ...options });
 }
 
+/** Wire the dock, swipes and keyboard, then restore the last section. */
 export function initTabs() {
   let saved = null;
   try {
@@ -214,7 +231,9 @@ export function initTabs() {
   activate(saved && names.includes(saved) ? saved : DEFAULT_TAB, { persist: false });
 
   for (const tab of tabs) {
-    tab.addEventListener("click", () => activate(tab.dataset.tab));
+    tab.addEventListener("click", () =>
+      activate(tab.dataset.tab, { slide: stepTo(tab.dataset.tab) }),
+    );
     const view = viewOf(tab.dataset.tab);
     view.addEventListener(
       "scroll",
@@ -227,8 +246,19 @@ export function initTabs() {
 
   app.addEventListener("pointerdown", startDrag);
   window.addEventListener("pointermove", moveDrag, { passive: true });
-  window.addEventListener("pointerup", (event) => endDrag(event));
+  window.addEventListener("pointerup", endDrag);
   window.addEventListener("pointercancel", (event) => endDrag(event, true));
+
+  dock.addEventListener("pointerdown", pill.begin);
+  window.addEventListener("pointermove", pill.move, { passive: true });
+  window.addEventListener("pointerup", pill.end);
+  window.addEventListener("pointercancel", (event) => pill.end(event, true));
+
+  // The dock changes size with the window and the font; the capsule snaps to the selected icon at the new geometry instead of animating across it.
+  window.addEventListener("resize", () => pill.snap());
+  if (typeof ResizeObserver === "function") {
+    new ResizeObserver(() => pill.snap()).observe(dock);
+  }
 
   // Arrow keys move between tabs, as expected for a tab list.
   document.addEventListener("keydown", (event) => {

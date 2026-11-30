@@ -58,8 +58,7 @@
   color: var(--md-error);
 }
 
-/* The Status tab prints the same state on its card, so the header chip would
-   be a second copy of the same word. Other sections keep it. */
+/* The Status tab prints the same state on its card, so the header chip would be a second copy of the same word. Other sections keep it. */
 body:has(#view-home[data-active="true"]) #state {
   opacity: 0;
   pointer-events: none;
@@ -77,6 +76,23 @@ body:has(#view-home[data-active="true"]) #state {
 }
 
 /* A tiny "i" that carries the explanation a subtitle used to hold. */
+/* The text behind an "i" mark, opened by a tap on any screen. */
+.hint-bubble {
+  position: fixed;
+  z-index: 40;
+  max-width: min(300px, calc(100vw - 32px));
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--md-surface-container-highest);
+  color: var(--md-on-surface);
+  font-size: 0.82rem;
+  line-height: 1.45;
+  text-align: left;
+  box-shadow:
+    0 10px 26px rgb(0 0 0 / 0.35),
+    0 2px 6px rgb(0 0 0 / 0.22);
+}
+
 .hint {
   display: inline-grid;
   place-items: center;
@@ -187,8 +203,7 @@ textarea {
   line-height: 1.5;
 }
 
-/* The native dropdown arrow is a GTK widget and breaks the Material surface,
-   so the chevron is drawn from two triangles in the text color. */
+/* The native dropdown arrow is a GTK widget and breaks the Material surface, so the chevron is drawn from two triangles in the text color. */
 select {
   appearance: none;
   padding-right: 44px;
@@ -232,9 +247,7 @@ button:disabled {
   cursor: default;
 }
 
-/* Keyboard focus: the same ring the section dock uses. `:focus-visible` keeps
-   it away from mouse and touch users, so the flat Material surfaces stay
-   clean, and the ring only shows up when it actually helps. */
+/* Keyboard focus: the same ring the section dock uses. `:focus-visible` keeps it away from mouse and touch users, so the flat Material surfaces stay clean, and the ring only shows up when it actually helps. */
 button:focus-visible,
 a:focus-visible,
 summary:focus-visible,
@@ -242,6 +255,11 @@ input[type="checkbox"]:focus-visible,
 input[type="radio"]:focus-visible {
   outline: 2px solid var(--md-primary);
   outline-offset: 2px;
+}
+
+/* Once the page has seen a tap or a click, the ring would only mark whatever element happened to keep focus, such as the dock tab just pressed. */
+body:not(.keyboard) :focus-visible {
+  outline: none;
 }
 
 .filled {
@@ -265,8 +283,10 @@ button.text.danger {
   color: var(--md-error);
 }
 
-button:not(:disabled):hover {
-  filter: brightness(1.08);
+@media (hover: hover) {
+  button:not(:disabled):hover {
+    filter: brightness(1.08);
+  }
 }
 
 .muted {
@@ -308,17 +328,13 @@ button:not(:disabled):hover {
   background: var(--md-surface);
   /* A row is a pick-the-server target. */
   cursor: pointer;
-  /* Rows live in a long list: keep each one's layout and paint independent so
-     a window resize or a scroll does not reflow the whole list, and skip the
-     offscreen rows entirely. */
+  /* Rows live in a long list: keep each one's layout and paint independent so a window resize or a scroll does not reflow the whole list, and skip the offscreen rows entirely. */
   contain: layout paint style;
   content-visibility: auto;
   contain-intrinsic-size: auto 56px;
 }
 
-/* The server the Connect button will use: a filled row plus a check, so the
-   current pick is visible before anything connects. A live session draws on
-   top of it with the stronger primary container and a "Live" badge. */
+/* The server the Connect button will use: a filled row plus a check, so the current pick is visible before anything connects. A live session draws on top of it with the stronger primary container and a "Live" badge. */
 .item[data-selected="true"] {
   background: var(--md-secondary-container);
   color: var(--md-on-secondary-container);
@@ -504,6 +520,18 @@ pre {
   opacity: 0.55;
 }
 
+/* Rows that only make sense where the app runs as root through the helper. */
+body.mobile .tun-only {
+  display: none;
+}
+
+.home-endpoint {
+  margin: 12px 0 0;
+  font-size: 0.85rem;
+  line-height: 1.5;
+  text-align: center;
+}
+
 .hwid-row {
   display: flex;
   align-items: center;
@@ -544,8 +572,10 @@ pre {
   cursor: pointer;
 }
 
-.choice:hover {
-  background: var(--md-surface-container-high);
+@media (hover: hover) {
+  .choice:hover {
+    background: var(--md-surface-container-high);
+  }
 }
 
 .choice .item-main {
@@ -631,9 +661,11 @@ pre {
   text-align: left;
 }
 
-.group-toggle:hover {
-  filter: none;
-  background: var(--md-surface-container-high);
+@media (hover: hover) {
+  .group-toggle:hover {
+    filter: none;
+    background: var(--md-surface-container-high);
+  }
 }
 
 .group-chevron {
@@ -714,9 +746,11 @@ pre {
   height: 18px;
 }
 
-.icon-button:hover {
-  filter: none;
-  background: var(--md-surface-container-high);
+@media (hover: hover) {
+  .icon-button:hover {
+    filter: none;
+    background: var(--md-surface-container-high);
+  }
 }
 
 .icon-button.danger {
@@ -736,9 +770,11 @@ pre {
   white-space: nowrap;
 }
 
-.ping:hover {
-  filter: none;
-  background: var(--md-surface-container-high);
+@media (hover: hover) {
+  .ping:hover {
+    filter: none;
+    background: var(--md-surface-container-high);
+  }
 }
 
 .ping[data-state="pending"] {
@@ -793,17 +829,18 @@ pre {
   text-align: left;
 }
 
-.menu-item:hover {
-  filter: none;
-  background: var(--md-surface-container);
+@media (hover: hover) {
+  .menu-item:hover {
+    filter: none;
+    background: var(--md-surface-container);
+  }
 }
 
 .menu-item.danger {
   color: var(--md-error);
 }
 
-/* Full-window progress while every server is probed; the list stays dimmed
-   behind it, so the page does not jump when the marks arrive. */
+/* Full-window progress while every server is probed; the list stays dimmed behind it, so the page does not jump when the marks arrive. */
 .check-overlay {
   position: fixed;
   inset: 0;
@@ -828,13 +865,25 @@ pre {
   box-shadow: 0 18px 48px rgb(0 0 0 / 45%);
 }
 
+/* Contained loading indicator: the 38dp shape turns inside a 48dp tonal circle, the M3 default container for this component. */
+.check-spinner {
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  background: var(--md-primary-container);
+}
+
 .check-spinner svg {
   display: block;
   width: 48px;
   height: 48px;
+  overflow: visible;
 }
 
-.check-indicator-shape {
+.check-spinner .indicator-shape {
   fill: var(--md-primary);
 }
 
@@ -1010,6 +1059,10 @@ pre {
   justify-content: flex-end;
 }
 
+
+/* The card sits just above the dock on every screen size, the same place the desktop build puts it; the tall phone screen simply leaves the space above it empty. */
+
+
 /* Connection tab: state, session timer and the single Connect button. */
 .home-body {
   display: grid;
@@ -1024,8 +1077,7 @@ pre {
   font-weight: 500;
 }
 
-/* A failed attempt explains itself as an M3 error container: icon, a short
-   title and the reason, plus a dismiss action. It stays until the next try. */
+/* A failed attempt explains itself as an M3 error container: icon, a short title and the reason, plus a dismiss action. It stays until the next try. */
 .home-error {
   display: flex;
   gap: 12px;
@@ -1078,23 +1130,21 @@ pre {
   color: inherit;
 }
 
-.home-error .icon-button:hover {
-  background: rgb(0 0 0 / 8%);
+@media (hover: hover) {
+  .home-error .icon-button:hover {
+    background: rgb(0 0 0 / 8%);
+  }
 }
 
-/* Wavy linear progress, M3 anatomy: a fixed track, a wavy active segment
-   that grows, shrinks and travels while the process runs (indeterminate),
-   and a full line with a 4dp stop dot once it completes (determinate). */
+/* Wavy linear progress, M3 Expressive anatomy: a 4dp track, a 3dp wavy indicator with a 40dp (determinate) or 20dp (indeterminate) wavelength, a 4dp gap before the track and a 4dp stop dot; ui/js/wave.js draws the path and its dashes, so both ends stay rounded. */
 .home-wave {
   position: relative;
   width: min(320px, 82%);
-  height: 24px;
+  height: 16px;
   color: var(--md-primary);
-  overflow: hidden;
 }
 
-/* Wide windows: a linear indicator belongs on the edge of its container, so
-   it spans the whole card instead of sitting in a small island. */
+/* Wide windows: a linear indicator belongs on the edge of its container, so it spans the whole card instead of sitting in a small island. */
 @media (min-width: 561px) {
   .home-wave {
     width: 100%;
@@ -1105,100 +1155,49 @@ pre {
   position: absolute;
   top: 50%;
   left: 0;
-  right: 10px;
+  right: 0;
   height: 4px;
   margin-top: -2px;
   border-radius: 2px;
-  background: var(--md-surface-container-highest);
-  transition: clip-path 260ms var(--md-easing-emphasized);
+  background: var(--md-primary-container);
+  transition: opacity 160ms var(--md-easing-standard);
 }
 
-/* The active indicator replaces the track where it has already passed, so
-   the track is only drawn ahead of the leading edge. Without this the thin
-   line shows through the wave between its crests. */
-.home-wave[data-phase="determinate"] .wave-track,
-.home-wave[data-phase="connected"] .wave-track {
-  clip-path: inset(0 0 0 calc(var(--p, 0) * (100% - 10px)));
-}
-
-/* Active segment: most of the track, stretched and squeezed as it sweeps
-   from the leading to the trailing edge. */
-.wave-segment {
-  position: absolute;
-  top: 0;
-  left: 0;
-  width: 62%;
-  height: 100%;
-  opacity: 1;
-  transform-origin: left center;
-  transition: opacity var(--md-duration-sm) var(--md-easing-standard);
-  animation: wave-sweep 1.75s cubic-bezier(0.4, 0, 0.2, 1) infinite;
-  mask: linear-gradient(90deg, transparent, #000 4% 96%, transparent);
-}
-
-.wave-segment svg {
-  position: absolute;
-  inset: 0;
-  width: 200%;
-  height: 100%;
-  animation: wave-drift 1.6s linear infinite;
-}
-
-.wave-fill {
-  position: absolute;
-  top: 50%;
-  left: 0;
-  right: 10px;
-  height: 4px;
-  margin-top: -2px;
-  border-radius: 2px;
-  background: var(--md-primary);
-  transform: scaleX(0);
-  transform-origin: left center;
-  transition: transform var(--md-duration-md) var(--md-easing-emphasized);
-}
-
-/* Determinate: the wavy active indicator is clipped to the reported share,
-   so the wave grows with the percentage while keeping its shape. */
-.wave-progress {
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 10px;
-  height: 100%;
-  opacity: 0;
-  clip-path: inset(0 calc((1 - var(--p, 0)) * 100%) 0 0);
-  transition: clip-path 260ms var(--md-easing-emphasized),
-    opacity 160ms var(--md-easing-standard);
-}
-
-.wave-progress svg {
+.wave-path {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
+  overflow: visible;
 }
 
-.home-wave[data-phase="determinate"] .wave-progress {
-  opacity: 1;
+.wave-path path {
+  stroke: currentColor;
+  stroke-width: 4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
-.home-wave[data-phase="determinate"] .wave-segment {
-  opacity: 0;
-  animation-play-state: paused;
+/* Live drift: the path runs one wavelength past the box and slides by exactly that period, so the loop has no seam and no JS runs per frame. */
+@keyframes wave-drift {
+  to {
+    transform: translateX(-40px);
+  }
 }
 
-.home-wave[data-phase="connected"] .wave-progress {
-  opacity: 0;
+.home-wave[data-live="true"] .wave-path {
+  overflow: hidden;
 }
 
-/* The stop indicator is a fixed 4dp mark at the end of the track: it tells
-   the eye where a determinate line finishes, so it never travels with the
-   active indicator. */
+.home-wave[data-live="true"] .wave-path path {
+  animation: wave-drift 2600ms linear infinite;
+}
+
+/* The stop indicator sits at the end of the track and belongs to the determinate variant only. */
 .wave-stop {
   position: absolute;
   top: 50%;
-  right: 8px;
+  right: 0;
   width: 4px;
   height: 4px;
   margin-top: -2px;
@@ -1215,53 +1214,27 @@ pre {
   transform: scale(1);
 }
 
-/* Completed: the wave settles into a solid line plus the stop dot. */
-.home-wave[data-phase="connected"] .wave-segment {
-  opacity: 0;
-  animation-play-state: paused;
-}
-
-.home-wave[data-phase="connected"] .wave-fill {
-  transform: scaleX(1);
-}
-
-.home-wave[data-phase="connected"] .wave-stop {
-  opacity: 1;
-  transform: scale(1);
-}
-
-@keyframes wave-sweep {
-  0% {
-    transform: translateX(-110%) scaleX(0.55);
-  }
-  55% {
-    transform: translateX(30%) scaleX(1);
-  }
-  100% {
-    transform: translateX(200%) scaleX(0.55);
-  }
-}
-
-@keyframes wave-drift {
-  to {
-    /* Exactly one wavelength (32 of the 400 viewBox units = 8% of the SVG
-       width), so the loop is seamless at any container size. */
-    transform: translateX(-8%);
-  }
-}
-
-/* Progress is information, not decoration: the sweep keeps running with
-   reduced motion and on a slow compositor, only the decorative transitions
-   are dropped. */
+/* Progress is information, not decoration: the indicator keeps moving with reduced motion and on a slow compositor, and only the decorative transitions are dropped. */
 @media (prefers-reduced-motion: reduce) {
-  .wave-segment {
-    animation-duration: 2.4s;
+  .wave-track,
+  .wave-stop {
+    transition-duration: 1ms;
+  }
+
+  .home-wave[data-live="true"] .wave-path path {
+    animation: none;
   }
 }
 
-html[data-motion="reduced"] .wave-segment {
-  animation-duration: 2.4s;
+html[data-motion="reduced"] .wave-track,
+html[data-motion="reduced"] .wave-stop {
+  transition-duration: 1ms;
 }
+
+html[data-motion="reduced"] .home-wave[data-live="true"] .wave-path path {
+  animation: none;
+}
+
 
 .home-uptime {
   font-size: clamp(2rem, 8vw, 2.8rem);
@@ -1273,4 +1246,84 @@ html[data-motion="reduced"] .wave-segment {
   width: 100%;
   min-height: 56px;
   font-size: 1.05rem;
+}
+
+/* Boot overlay: covers the window until the first status round trip ends, so the page never flashes a half-built state. */
+.boot {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: grid;
+  place-items: center;
+  background: var(--md-surface);
+  transition: opacity 260ms var(--md-easing-standard);
+}
+
+.boot.done {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.boot-card {
+  display: grid;
+  justify-items: center;
+  gap: 16px;
+  animation: boot-in 400ms var(--md-easing-emphasized);
+}
+
+.boot-icon {
+  width: 112px;
+  height: 112px;
+}
+
+.boot-name {
+  font-size: 1.4rem;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+
+.boot-line {
+  display: block;
+  width: 220px;
+  height: 3px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: var(--md-primary-container);
+}
+
+.boot-line span {
+  display: block;
+  width: 40%;
+  height: 100%;
+  border-radius: 2px;
+  background: var(--md-primary);
+  animation: boot-line 1100ms var(--md-easing-standard) infinite;
+}
+
+@keyframes boot-line {
+  from {
+    transform: translateX(-100%);
+  }
+
+  to {
+    transform: translateX(350%);
+  }
+}
+
+@keyframes boot-in {
+  from {
+    opacity: 0;
+    transform: scale(0.94);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .boot-card {
+    animation: none;
+  }
+
+  .boot-line span {
+    width: 100%;
+    animation: none;
+  }
 }

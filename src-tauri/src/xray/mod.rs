@@ -1,6 +1,6 @@
 //! Xray sidecar: process lifecycle and log streaming.
 
-mod binary;
+pub(crate) mod binary;
 mod output;
 
 use std::{
@@ -22,6 +22,7 @@ use binary::{config_path, find_binary};
 pub(crate) use binary::apply_asset_dir;
 pub(crate) use output::{stream_output, stream_output_tail, Tail};
 
+#[cfg(desktop)]
 use crate::tun::{self, Session as TunSession};
 
 /// Path to the Xray binary, reused by throwaway latency probe instances.
@@ -80,7 +81,7 @@ fn stop_orphans(binary: &Path, config: &Path) {
             .map(|part| String::from_utf8_lossy(part).into_owned())
             .collect();
         let same_binary = args.first().is_some_and(|arg| *arg == binary);
-        let same_config = args.iter().any(|arg| *arg == config);
+        let same_config = args.contains(&config);
         if same_binary && same_config {
             let _ = std::process::Command::new("kill")
                 .arg("-TERM")
@@ -127,6 +128,7 @@ struct Inner {
 
 enum Running {
     Proxy(Child),
+    #[cfg(desktop)]
     Tun(TunSession),
 }
 
@@ -240,6 +242,7 @@ impl XrayManager {
     }
 
     /// Start Xray as root with a TUN inbound, through the privileged helper.
+    #[cfg(desktop)]
     pub fn start_tun(&self, app: &AppHandle, base: &serde_json::Value) -> Result<Status, String> {
         self.stop()?;
         emit_progress(app, 0.1, "preparing config");
@@ -285,6 +288,7 @@ impl XrayManager {
                 let _ = child.kill();
                 let _ = child.wait();
             }
+            #[cfg(desktop)]
             Some(Running::Tun(mut session)) => session.stop(),
             None => {}
         }
@@ -322,6 +326,7 @@ impl XrayManager {
                     inner.since = None;
                 }
             },
+            #[cfg(desktop)]
             Some(Running::Tun(mut session)) => {
                 if session.alive() && session.interface_up() {
                     status.running = true;

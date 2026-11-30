@@ -4,15 +4,21 @@ use std::{path::PathBuf, sync::Mutex};
 
 use serde::Serialize;
 use tauri::{AppHandle, Manager, State};
+#[cfg(mobile)]
+use tauri::Emitter;
 
 use rumurule_core::{
     fetch, panel_error, parse_configs, parse_link, parse_subscription, Entry, Imported, Profile,
-    Store, Subscription, TunnelMode,
+    Store, Subscription,
 };
+#[cfg(desktop)]
+use rumurule_core::TunnelMode;
 
 use crate::commands::settings::{apply_proxy, SettingsStore};
 use crate::system_proxy::SystemProxy;
 use crate::xray::{emit_progress, Status};
+#[cfg(mobile)]
+use crate::xray::LOG_EVENT;
 
 pub struct Profiles {
     path: PathBuf,
@@ -52,6 +58,26 @@ impl Profiles {
     fn persist(&self, store: &Store) -> Result<(), String> {
         store.save(&self.path).map_err(|e| e.to_string())
     }
+}
+
+/// Build the core config for one entry, with the split rules applied.
+///
+/// Both the window and the Quick Settings tile use this: a ready-made
+/// subscription config has its own routing table, so the split rules have to
+/// be carried into it as well.
+pub(crate) fn config_for(
+    entry: &Entry,
+    settings: &rumurule_core::Settings,
+) -> Result<serde_json::Value, String> {
+    let mut config = match &entry.config {
+        Some(config) => config.clone(),
+        None => {
+            let profile = parse_link(&entry.link).map_err(|e| e.to_string())?;
+            rumurule_core::config::build_config(&profile)
+        }
+    };
+    rumurule_core::config::apply_split(&mut config, &settings.split);
+    Ok(config)
 }
 
 /// Entry as exposed to the UI: the full Xray config stays on the backend.
@@ -278,6 +304,10 @@ pub fn connect_entry(
     xray: State<'_, crate::xray::XrayManager>,
     id: String,
 ) -> Result<Status, String> {
+    // A tile session owns its own core and bridge; the window takes over.
+    #[cfg(target_os = "android")]
+    crate::headless::stop();
+
     let entry = {
         let store = profiles.store.lock().expect("profiles poisoned");
         store
@@ -288,21 +318,35 @@ pub fn connect_entry(
             .ok_or_else(|| format!("unknown profile {id}"))?
     };
 
-    // Both paths must carry the split rules: a ready-made subscription config
-    // has its own routing table, and without this the list was ignored.
     let snapshot = settings.snapshot();
-    let mut config = match entry.config {
-        Some(config) => config,
-        None => {
-            let profile = parse_link(&entry.link).map_err(|e| e.to_string())?;
-            rumurule_core::config::build_config(&profile)
-        }
-    };
-    rumurule_core::config::apply_split(&mut config, &snapshot.split);
+    let config = config_for(&entry, &snapshot)?;
 
+    // Android has no root helper, so the core always runs as the app user and
+    // serves the local proxy ports.
+    #[cfg(desktop)]
     let status = match snapshot.tunnel_mode {
         TunnelMode::Tun => xray.start_tun(&app, &config)?,
         TunnelMode::Proxy => xray.start_config(&app, &config)?,
+    };
+    #[cfg(mobile)]
+    let status = {
+        let _ = snapshot.tunnel_mode;
+        let status = xray.start_config(&app, &rumurule_core::config::proxy_config(&config))?;
+        // The core is up; now let Android capture traffic into the interface
+        // and hand its descriptor to the userspace bridge. A refused consent
+        // dialog leaves the local proxy working but is worth reporting, and a
+        // bridge that fails must not leave a routed interface with nothing
+        // behind it.
+        // Failures here leave the local proxy working but no tunnel, which is
+        // invisible without a word in the log.
+        let opened = crate::vpn::start(&app).and_then(|fd| {
+            crate::bridge::start(app.clone(), fd, crate::bridge::MTU)
+                .inspect_err(|_| crate::vpn::stop(&app))
+        });
+        if let Err(error) = opened {
+            let _ = app.emit(LOG_EVENT, format!("vpn: {error}"));
+        }
+        status
     };
 
     apply_proxy(&app, &settings, &proxy, &status);

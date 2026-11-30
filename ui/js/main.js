@@ -1,5 +1,7 @@
 // Application wiring: state, commands and event handlers.
 
+import "./hints.js";
+import "./modality.js";
 import { invoke, listen } from "./api.js";
 import { startCheckIndicator, stopCheckIndicator } from "./check-indicator.js";
 import { appendLog } from "./log.js";
@@ -9,6 +11,7 @@ import { pingLabel, pingTone, renderServers } from "./render.js";
 import { initSettings } from "./settings.js";
 import { initTabs, showTab } from "./tabs.js";
 import { initTheme } from "./theme.js";
+import { createWave } from "./wave.js";
 import { initWelcome } from "./welcome.js";
 
 const stateBadge = document.querySelector("#state");
@@ -22,6 +25,7 @@ const homeErrorDismiss = document.querySelector("#home-error-dismiss");
 const homeView = document.querySelector("#view-home");
 const homeUptime = document.querySelector("#home-uptime");
 const homeWave = document.querySelector("#home-wave");
+const wave = createWave(homeWave);
 const homeConnect = document.querySelector("#home-connect");
 const serversRoot = document.querySelector("#servers");
 const subInput = document.querySelector("#sub-url");
@@ -48,6 +52,11 @@ let collapsed = new Set(loadCollapsed());
 let statusInfo = null;
 let lastId = localStorage.getItem(LAST_KEY);
 let showAddress = false;
+/** Android-only rows and the Quick Settings tile are not part of the desktop. */
+let mobile = false;
+/** A row tap waits long enough for a second tap to mean "connect". */
+const DOUBLE_TAP_MS = 280;
+let pendingTap = null;
 /** Latest connect stage reported by the backend, or null while none runs. */
 let connectProgress = null;
 /** Why the last connect attempt failed, shown until the next attempt. */
@@ -156,9 +165,7 @@ function renderHome() {
   // A failure gets its own error container; the server meta stays factual.
   homeError.hidden = !failed;
   if (failed) homeErrorReason.textContent = connectError;
-  // The indicator only speaks about an ongoing process: a determinate wave
-  // grows with the reported stage, a plain sweep covers the time before the
-  // first stage lands, and a live session settles into a completed line.
+  // While connecting the wave reports the stage; after a successful connect it keeps flowing as a quiet sign that the tunnel is alive.
   homeState.dataset.state = running
     ? "online"
     : connecting
@@ -174,17 +181,16 @@ function renderHome() {
         ? "failed"
         : "offline";
   const known = typeof connectProgress?.value === "number";
-  homeWave.hidden = !running && !connecting;
-  if (homeWave.hidden) {
-    homeWave.dataset.phase = "connecting";
+  if (connecting) {
+    homeWave.hidden = false;
+    wave.set(known ? "determinate" : "connecting", known ? connectProgress.value : 0);
   } else if (running) {
-    homeWave.dataset.phase = "connected";
-    homeWave.style.setProperty("--p", "1");
-  } else if (known) {
-    homeWave.dataset.phase = "determinate";
-    homeWave.style.setProperty("--p", String(connectProgress.value));
+    // The wave stays for the whole session, not just the connect animation.
+    homeWave.hidden = false;
+    wave.set("connected", 1);
   } else {
-    homeWave.dataset.phase = "connecting";
+    homeWave.hidden = true;
+    wave.set("idle");
   }
   const percent = known ? ` ${Math.round(connectProgress.value * 100)}%` : "";
   homeConnect.textContent = running
@@ -212,29 +218,56 @@ async function reload({ probe = true } = {}) {
   }
 
   render();
+  await syncTileProfile();
   if (probe) pingGroup(null);
 }
 
-/** Watch a live session so an unexpected stop shows up without a click. */
+/** Keep the tile's prepared profile in step with the selected server. */
+async function syncTileProfile(id = targetEntry()?.id ?? null) {
+  if (!mobile) return;
+  try {
+    await invoke("tile_prepare", { id });
+  } catch (error) {
+    appendLog(`tile: ${error}`);
+  }
+}
+
+/** Watch the session so a tile click shows up even when the panel is closed. */
 async function watchSession() {
-  if (!running || busy) return;
+  if (busy) return;
   try {
     const status = await invoke("tunnel_status");
-    if (!status.running) await refreshStatus();
+    if (status.running) {
+      if (!running) await refreshStatus();
+      return;
+    }
+    if (running) {
+      await refreshStatus();
+      return;
+    }
+    // The window may have stayed visible while the tile started a headless session, so a status change would not produce a visibility event.
+    if (mobile) {
+      const tile = await invoke("tile_status").catch(() => null);
+      if (tile?.running) await refreshStatus();
+    }
   } catch {
     // The backend may still be shutting down; the next tick tries again.
   }
 }
 
 async function refreshStatus() {
-  const status = await invoke("tunnel_status");
+  let status = await invoke("tunnel_status");
+  let tile = null;
+  // A session started from the tile has no window behind it, so its status is the only way the page learns that the tunnel is already up.
+  if (!status.running && mobile) {
+    tile = await invoke("tile_status").catch(() => null);
+    if (tile?.running) status = tile;
+  }
   statusInfo = status;
   running = status.running;
   if (running) {
-    // A rebuilt window (closed to the tray, then reopened) starts empty: the
-    // session is still up in the backend, so the last server is taken as the
-    // live one instead of leaving every row idle.
-    connectedId ??= lastId;
+    // A rebuilt window (closed to the tray, then reopened) starts empty: the session is still up in the backend, so the last server is taken as the live one instead of leaving every row idle.
+    connectedId = tile?.id ?? connectedId ?? lastId;
   } else {
     connectedId = null;
     connectProgress = null;
@@ -253,11 +286,9 @@ async function guard(task, { connect = false } = {}) {
     setState("error", "error");
     appendLog(`error: ${error}`);
     if (connect) {
-      // A toggle that silently snaps back is worse than no toggle: say what
-      // went wrong and keep it on the card until the next attempt.
+      // A toggle that silently snaps back is worse than no toggle: say what went wrong and keep it on the card until the next attempt.
       connectError = connectFailure(error);
-      // On the Status tab the error container already explains the failure;
-      // a toast there would just repeat it over the Connect button.
+      // On the Connect tab the error container already explains the failure; a toast there would just repeat it over the Connect button.
       if (homeView?.dataset.active !== "true") showNotice(connectError, "error");
       renderHome();
     }
@@ -296,8 +327,7 @@ function hideCheckOverlay() {
 async function checkAllServers() {
   if (checkRunning || !entries.length) return;
   checkRunning = true;
-  // A full check replaces the stale latency numbers; a red "fail" beside a
-  // green mark would read as a contradiction.
+  // A full check replaces the stale latency numbers; a red "fail" beside a green mark would read as a contradiction.
   pings.clear();
   pingGeneration += 1;
   checks = new Map(
@@ -308,8 +338,7 @@ async function checkAllServers() {
 
   try {
     const results = await invoke("check_servers");
-    // The per-server events painted the marks on the way; this reconciles the
-    // final set in case one event was missed.
+    // The per-server events painted the marks on the way; this reconciles the final set in case one event was missed.
     checks = new Map(results.map((check) => [check.id, check]));
   } catch (error) {
     appendLog(`server check error: ${error}`);
@@ -350,10 +379,7 @@ async function pingEntry(entry) {
   paintPing(entry.id);
 }
 
-/**
- * Probe a group (`subscription` id, `"__saved"` for loose servers) or every
- * server when `null`, a few at a time, without blocking the list.
- */
+/** Probe a group (`subscription` id, `"__saved"` for loose servers) or every server when `null`, a few at a time, without blocking the list. */
 async function pingGroup(subscription) {
   const generation = ++pingGeneration;
   const inGroup = (entry) => {
@@ -377,12 +403,43 @@ async function pingGroup(subscription) {
   await Promise.all(Array.from({ length: workers }, worker));
 }
 
+function clearPendingTap() {
+  if (!pendingTap) return;
+  window.clearTimeout(pendingTap.timer);
+  pendingTap = null;
+}
+
+/** Double tap: connect this server and show the live session. */
+async function connectServer(entry) {
+  showTab("home");
+  if (entry.id === connectedId) return;
+  await guard(() => connectEntry(entry.id), { connect: true });
+}
+
+/** One tap selects; a second tap on the same row connects at once. */
+function handleRowTap(entry) {
+  if (pendingTap?.id === entry.id) {
+    clearPendingTap();
+    connectServer(entry);
+    return;
+  }
+  clearPendingTap();
+  pendingTap = {
+    id: entry.id,
+    timer: window.setTimeout(() => {
+      pendingTap = null;
+      selectEntry(entry);
+    }, DOUBLE_TAP_MS),
+  };
+}
+
 /** A row click selects the server; a running session moves to it at once. */
 async function selectEntry(entry) {
   if (entry.id === connectedId) return;
   connectError = null;
   lastId = entry.id;
   localStorage.setItem(LAST_KEY, entry.id);
+  await syncTileProfile(entry.id);
   if (running) {
     await guard(() => connectEntry(entry.id), { connect: true });
     return;
@@ -391,6 +448,7 @@ async function selectEntry(entry) {
 }
 
 async function connectEntry(id) {
+  await syncTileProfile(id);
   connectProgress = null;
   connectError = null;
   setState("connecting", "connecting");
@@ -569,6 +627,8 @@ serversRoot.addEventListener("click", (event) => {
   const button = event.target.closest("button");
 
   if (button) {
+    // A button is an immediate action; a pending row tap must not fire later.
+    clearPendingTap();
     const action = button.dataset.action;
     if (action === "collapse") {
       toggleCollapsed(button.dataset.target);
@@ -593,7 +653,7 @@ serversRoot.addEventListener("click", (event) => {
     }
   }
 
-  // The list only picks the server; connecting lives on the status tab.
+  // One tap picks the server; a double tap connects and opens Connect.
   const item = event.target.closest(".item");
   if (!item) return;
   const entry = entryById(item.dataset.id);
@@ -607,7 +667,7 @@ serversRoot.addEventListener("click", (event) => {
   } else if (action === "entry-menu") {
     openEntryMenu(button, entry);
   } else {
-    selectEntry(entry);
+    handleRowTap(entry);
   }
 });
 
@@ -661,7 +721,28 @@ window.addEventListener("rumurule:show-address", (event) => {
   render();
 });
 
+/** Fades the boot overlay away once the first status round trip is done, but
+ *  keeps it up for a moment so the branded start does not flash. */
+const bootStarted = performance.now();
+function finishBoot() {
+  const boot = document.querySelector("#boot");
+  if (!boot) return;
+  const wait = Math.max(0, 600 - (performance.now() - bootStarted));
+  window.setTimeout(() => {
+    boot.classList.add("done");
+    window.setTimeout(() => boot.remove(), 320);
+  }, wait);
+}
+
 async function start() {
+  const platform = await invoke("platform").catch(() => "");
+  mobile = platform === "android" || platform === "ios";
+  document.body.classList.toggle("mobile", mobile);
+  // The window is hidden until the page is parsed, so it opens straight onto the boot overlay.
+  invoke("ui_boot").catch(() => {});
+  // A page that never finishes booting must not keep the overlay up forever.
+  window.setTimeout(finishBoot, 6000);
+
   try {
     const settings = await invoke("settings_get");
     pingKind = settings.pingKind;
@@ -677,9 +758,23 @@ async function start() {
   }
   await reload();
   await refreshStatus();
-  setInterval(watchSession, 2000);
-  setInterval(renderUptime, 1000);
-  await initWelcome();
+  finishBoot();
+  // A tile can change the session while the page is in the background, so the state is re-read whenever the window comes back.
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden && !busy) refreshStatus().catch(() => {});
+  });
+  // The timer was idle while its section was off screen, so it catches up the moment the section shows.
+  document.addEventListener("viewchange", (event) => {
+    if (event.detail === "home") renderUptime();
+  });
+  // A hidden window has nothing to show, so the poll and the timer stay quiet until it comes back.
+  setInterval(() => {
+    if (!document.hidden) watchSession();
+  }, 2000);
+  setInterval(() => {
+    if (!document.hidden && homeView.dataset.active === "true") renderUptime();
+  }, 1000);
+  if (!mobile) await initWelcome();
 
   homeConnect.addEventListener("click", () =>
     guard(async () => {

@@ -1,12 +1,9 @@
-// Drop decorative motion when the compositor runs slowly.
-//
-// WebKitGTK halves its frame rate to 30 FPS while the desktop is in the
-// power-saver profile. Animations look choppy there, so state changes become
-// instant until the frame rate recovers.
+// Drop decorative motion only when the compositor really crawls.
+// WebKitGTK runs at 30 FPS in the power-saver profile on some desktops; a short glide still reads fine there, so the cut sits below ~20 FPS where animations turn into a slide show.
 
 const root = document.documentElement;
 const SAMPLE_FRAMES = 30;
-const SLOW_FRAME_MS = 22;
+const SLOW_FRAME_MS = 48;
 
 function measure() {
   return new Promise((resolve) => {

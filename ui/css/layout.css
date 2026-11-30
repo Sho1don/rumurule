@@ -44,8 +44,7 @@
   gap: var(--gap);
 }
 
-/* Shared axis X: the incoming view travels from the direction of the swipe
-   while fading in, which keeps the spatial order of the sections. */
+/* Shared axis X: the incoming view travels from the direction of the swipe while fading in, which keeps the spatial order of the sections. */
 @keyframes shared-axis-from-right {
   from {
     opacity: 0;
@@ -60,8 +59,7 @@
   }
 }
 
-/* Fade through: a click on the dock has no direction, so the view simply
-   surfaces from 92% scale, like the M3 fade-through pattern. */
+/* Fade through: a check that opens Servers has no spatial direction, so the view simply surfaces from 92% scale, like the M3 fade-through pattern. */
 @keyframes fade-through-in {
   from {
     opacity: 0;
@@ -69,6 +67,7 @@
   }
 }
 
+/* Shared axis X: a section enters from the side it lives on, whether the switch came from a swipe or from a tap on the dock. */
 .view.slide-from-right {
   animation: shared-axis-from-right var(--md-duration-md) var(--md-easing-emphasized);
 }
@@ -102,6 +101,11 @@ html[data-motion="reduced"] .view.slide-from-left,
 html[data-motion="reduced"] .view.fade-through {
   animation: none !important;
   transition: none !important;
+}
+
+/* Android draws the app under the status bar, so the frame starts below it. */
+body.mobile .app {
+  padding-top: max(var(--pad), env(safe-area-inset-top));
 }
 
 .topbar {

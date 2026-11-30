@@ -139,10 +139,10 @@ impl SystemProxy {
         if let Err(error) = kde::restore(&self.kioslaverc, &self.backup, state.had_kioslaverc) {
             errors.push(error);
         }
-        if let Some(entries) = &state.gnome {
-            if let Err(error) = gnome::restore(entries) {
-                errors.push(error);
-            }
+        if let Some(entries) = &state.gnome
+            && let Err(error) = gnome::restore(entries)
+        {
+            errors.push(error);
         }
 
         match fs::remove_file(&self.state_path) {

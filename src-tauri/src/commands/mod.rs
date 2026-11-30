@@ -3,4 +3,6 @@
 pub mod ping;
 pub mod profiles;
 pub mod settings;
+#[cfg(target_os = "android")]
+pub mod tile;
 pub mod tunnel;

@@ -195,8 +195,7 @@ function sortRank(entry) {
 
 function serverList(entries, running, connectedId, selectedId, pings, checks, showAddress) {
   const list = el("ul", "list");
-  // Pinned first in subscription order, then starred nodes, then countries
-  // alphabetically. Array#sort is stable, so equal ranks keep their order.
+  // Pinned first in subscription order, then starred nodes, then countries alphabetically; Array#sort is stable, so equal ranks keep their order.
   const ordered = [...entries].sort((a, b) => {
     const byRank = sortRank(a) - sortRank(b);
     if (byRank !== 0 || sortRank(a) === 0) return byRank;

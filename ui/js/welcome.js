@@ -1,5 +1,4 @@
-// First-run setup: install the privileged helper and the per-user polkit rule
-// once, so later connects start the tunnel without a password prompt.
+// First-run setup: install the privileged helper and the per-user polkit rule once, so later connects start the tunnel without a password prompt.
 
 import { invoke } from "./api.js";
 import { appendLog } from "./log.js";

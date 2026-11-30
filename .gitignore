@@ -20,3 +20,20 @@ packaging/RumuRule/
 # Generated for the AUR upload and the release asset.
 packaging/.SRCINFO
 packaging/*.sha256
+
+# Android lives in the rumurule-mobile repository.
+src-tauri/gen/android/
+src-tauri/resources/
+src-tauri/src/vpn.rs
+src-tauri/src/headless.rs
+src-tauri/src/bridge.rs
+src-tauri/src/commands/tile.rs
+src-tauri/tauri.android.conf.json
+scripts/android-assets.sh
+.cargo/
+*.jks
+*.keystore
+*.apk
+*.aab
+
+src-tauri/tauri

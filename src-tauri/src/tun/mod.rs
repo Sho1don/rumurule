@@ -43,12 +43,12 @@ pub fn find_helper() -> Result<PathBuf, String> {
         return Ok(PathBuf::from(SYSTEM_HELPER));
     }
 
-    if let Ok(exe) = std::env::current_exe() {
-        if let Some(dir) = exe.parent() {
-            let sibling = dir.join("rumurule-helper");
-            if sibling.is_file() {
-                return Ok(sibling);
-            }
+    if let Ok(exe) = std::env::current_exe()
+        && let Some(dir) = exe.parent()
+    {
+        let sibling = dir.join("rumurule-helper");
+        if sibling.is_file() {
+            return Ok(sibling);
         }
     }
 
@@ -312,13 +312,12 @@ fn wait_for_state(
     let started = SystemTime::now();
     let mut announced = started;
     while SystemTime::now() < deadline {
-        if let Ok(raw) = fs::read_to_string(STATE_FILE) {
-            if let Ok(value) = serde_json::from_str::<serde_json::Value>(&raw) {
-                // A previous run may have left a file; only this token counts.
-                if value["token"].as_str() == Some(token) {
-                    return Ok(value);
-                }
-            }
+        if let Ok(raw) = fs::read_to_string(STATE_FILE)
+            && let Ok(value) = serde_json::from_str::<serde_json::Value>(&raw)
+            // A previous run may have left a file; only this token counts.
+            && value["token"].as_str() == Some(token)
+        {
+            return Ok(value);
         }
         if let Ok(Some(status)) = child.try_wait() {
             return Err(match tail_reason(tail) {

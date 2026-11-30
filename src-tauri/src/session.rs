@@ -9,6 +9,7 @@ use std::{thread, time::Duration};
 use tauri::{AppHandle, Emitter, Manager};
 
 use crate::system_proxy::SystemProxy;
+#[cfg(desktop)]
 use crate::tray::Tray;
 use crate::xray::{Status, XrayManager, LOG_EVENT};
 
@@ -21,6 +22,7 @@ pub fn spawn(app: AppHandle) {
         thread::sleep(INTERVAL);
         let manager = app.state::<XrayManager>();
         let status = manager.status();
+        #[cfg(desktop)]
         if let Some(tray) = app.try_state::<Tray>() {
             tray.sync(&status);
         }

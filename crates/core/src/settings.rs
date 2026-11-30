@@ -23,45 +23,36 @@ fn default_ping_url() -> String {
 }
 
 /// How server latency is measured.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum PingKind {
     /// HTTP GET through a temporary Xray instance for that server.
     #[serde(alias = "proxy-get", alias = "proxy-head")]
     Proxy,
     /// TCP handshake straight to the server address.
+    #[default]
     Tcp,
     /// ICMP echo to the server address.
     Icmp,
 }
 
-impl Default for PingKind {
-    fn default() -> Self {
-        Self::Tcp
-    }
-}
-
 /// How traffic is captured while a tunnel is connected.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum TunnelMode {
     /// Only applications pointed at the local SOCKS5/HTTP endpoints.
+    #[default]
     Proxy,
     /// A system-wide TUN interface, which needs the privileged helper.
     Tun,
 }
 
-impl Default for TunnelMode {
-    fn default() -> Self {
-        Self::Proxy
-    }
-}
-
 /// Request strategy for proxy probes.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum PingMode {
     /// One request, measured as is.
+    #[default]
     Default,
     /// Warm-up request with keep-alive disabled, then the measured one.
     Double,
@@ -69,28 +60,17 @@ pub enum PingMode {
     Keepalive,
 }
 
-impl Default for PingMode {
-    fn default() -> Self {
-        Self::Default
-    }
-}
-
 /// Which destinations the split tunnel sends around the tunnel.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum SplitMode {
     /// Everything goes through the server.
+    #[default]
     Off,
     /// The listed domains and addresses go around the tunnel.
     Bypass,
     /// Only the listed domains and addresses go through the tunnel.
     Only,
-}
-
-impl Default for SplitMode {
-    fn default() -> Self {
-        Self::Off
-    }
 }
 
 /// Split tunneling rules, applied to the generated configuration.
@@ -128,6 +108,10 @@ pub struct Settings {
     /// Reveal the IP endpoints of servers in the list and on the status tab.
     #[serde(default)]
     pub show_address: bool,
+    /// Show diagnostics that mean nothing to a normal user, such as the local
+    /// proxy endpoints and the core log.
+    #[serde(default)]
+    pub developer_mode: bool,
     /// URL requested when a proxy probe is selected.
     #[serde(default = "default_ping_url")]
     pub ping_url: String,
@@ -146,6 +130,7 @@ impl Default for Settings {
             ping_mode: PingMode::default(),
             tunnel_mode: TunnelMode::default(),
             show_address: false,
+            developer_mode: false,
             ping_url: default_ping_url(),
             split: SplitTunnel::default(),
         }
@@ -202,6 +187,7 @@ mod tests {
         assert_eq!(settings.ping_mode, PingMode::Default);
         assert_eq!(settings.tunnel_mode, TunnelMode::Proxy);
         assert!(!settings.show_address);
+        assert!(!settings.developer_mode);
         assert!(settings.ping_url.starts_with("https://"));
     }
 

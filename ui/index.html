@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>RumuRule</title>
   <link rel="stylesheet" href="css/theme.css">
   <link rel="stylesheet" href="css/base.css">
@@ -12,6 +12,30 @@
   <link rel="stylesheet" href="css/responsive.css">
 </head>
 <body>
+  <div id="boot" class="boot">
+    <div class="boot-card">
+      <svg class="boot-icon" viewBox="0 0 1024 1024" aria-hidden="true">
+        <defs>
+          <linearGradient id="boot-icon-bg" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stop-color="#6082a9"/>
+            <stop offset="1" stop-color="#38516a"/>
+          </linearGradient>
+          <g id="boot-glyph" fill="#fff" stroke="#fff" stroke-linecap="round">
+            <circle cx="308" cy="724" r="104" stroke="none"/>
+            <line x1="308" y1="724" x2="447" y2="665" stroke-width="88"/>
+            <line x1="529" y1="443" x2="503" y2="561" stroke-width="86"/>
+            <line x1="718" y1="290" x2="589" y2="343" stroke-width="88"/>
+            <circle cx="718" cy="290" r="98" stroke="none"/>
+          </g>
+        </defs>
+        <rect width="1024" height="1024" rx="228" fill="url(#boot-icon-bg)"/>
+        <use href="#boot-glyph"/>
+      </svg>
+      <span class="boot-name">RumuRule</span>
+      <span class="boot-line" aria-hidden="true"><span></span></span>
+    </div>
+  </div>
+
   <main class="app">
     <header class="topbar">
       <div class="brand">
@@ -30,26 +54,15 @@
         <div class="home-body">
           <span id="home-server" class="home-server">No server selected</span>
           <span id="home-meta" class="muted">Add a subscription in the Servers tab.</span>
-          <span id="home-wave" class="home-wave" data-phase="connecting" hidden>
+          <span id="home-uptime" class="home-uptime" hidden>00:00:00</span>
+          <span id="home-wave" class="home-wave" data-phase="idle" hidden
+            role="progressbar" aria-label="Connecting" aria-valuemin="0" aria-valuemax="100">
             <span class="wave-track" aria-hidden="true"></span>
-            <span class="wave-segment" aria-hidden="true">
-              <svg viewBox="0 0 400 24" preserveAspectRatio="none" aria-hidden="true">
-                <path d="M0 12 Q 8 4 16 12 T 32 12 T 48 12 T 64 12 T 80 12 T 96 12 T 112 12 T 128 12 T 144 12 T 160 12 T 176 12 T 192 12 T 208 12 T 224 12 T 240 12 T 256 12 T 272 12 T 288 12 T 304 12 T 320 12 T 336 12 T 352 12 T 368 12 T 384 12 T 400 12"
-                  fill="none" stroke="currentColor" stroke-width="3.5"
-                  stroke-linecap="round"></path>
-              </svg>
-            </span>
-            <span class="wave-progress" aria-hidden="true">
-              <svg viewBox="0 0 400 24" preserveAspectRatio="none" aria-hidden="true">
-                <path d="M0 12 Q 8 4 16 12 T 32 12 T 48 12 T 64 12 T 80 12 T 96 12 T 112 12 T 128 12 T 144 12 T 160 12 T 176 12 T 192 12 T 208 12 T 224 12 T 240 12 T 256 12 T 272 12 T 288 12 T 304 12 T 320 12 T 336 12 T 352 12 T 368 12 T 384 12 T 400 12"
-                  fill="none" stroke="currentColor" stroke-width="3.5"
-                  stroke-linecap="round"></path>
-              </svg>
-            </span>
-            <span class="wave-fill" aria-hidden="true"></span>
+            <svg class="wave-path" viewBox="0 0 320 16" preserveAspectRatio="none" aria-hidden="true">
+              <path pathLength="1" fill="none"></path>
+            </svg>
             <span class="wave-stop" aria-hidden="true"></span>
           </span>
-          <span id="home-uptime" class="home-uptime" hidden>00:00:00</span>
         </div>
         <div id="home-error" class="home-error" role="alert" hidden>
           <svg class="home-error-icon" viewBox="0 0 24 24" aria-hidden="true">
@@ -66,6 +79,9 @@
           </button>
         </div>
         <button id="home-connect" class="filled home-connect" type="button">Connect</button>
+        <p id="home-endpoint" class="muted home-endpoint" hidden>
+          Local proxy: SOCKS 127.0.0.1:10808<br>HTTP 127.0.0.1:10809
+        </p>
       </div>
     </section>
 
@@ -104,14 +120,14 @@
           <button id="hwid-reset" class="text" type="button">Reset</button>
         </div>
         <div class="divider"></div>
-        <div class="row between">
+        <div class="row between tun-only">
           <h3 class="section-title">Tunnel</h3>
           <span class="status-line">
             <span id="tun-status" class="muted">checking…</span>
             <span id="tun-info" class="hint" hidden>i</span>
           </span>
         </div>
-        <label class="switch">
+        <label class="switch tun-only">
           <span class="item-main">
             <span class="item-title">TUN<span class="hint"
               title="Route every application through the server.">i</span></span>
@@ -129,14 +145,14 @@
           <button id="check-all" class="tonal" type="button">Check all</button>
         </div>
         <div class="divider"></div>
-        <label class="switch">
+        <label class="switch tun-only">
           <span class="item-main">
             <span class="item-title">System proxy<span class="hint"
               title="Point desktop apps at 127.0.0.1:10809 while connected.">i</span></span>
           </span>
           <input id="proxy-toggle" type="checkbox">
         </label>
-        <p class="muted">Previous settings are restored on disconnect.</p>
+        <p class="muted tun-only">Previous settings are restored on disconnect.</p>
         <div class="divider"></div>
         <label class="switch">
           <span class="item-main">
@@ -145,6 +161,20 @@
           </span>
           <input id="show-ip-toggle" type="checkbox">
         </label>
+        <div class="divider"></div>
+        <label class="switch">
+          <span class="item-main">
+            <span class="item-title-row">
+              <span class="item-title">Developer mode</span>
+              <span class="hint"
+                title="Show local proxy endpoints and other diagnostics for checking the tunnel.">i</span>
+            </span>
+          </span>
+          <input id="developer-toggle" type="checkbox">
+        </label>
+        <p id="developer-note" class="muted" hidden>
+          Diagnostics such as the local proxy endpoints are visible.
+        </p>
         <div class="divider"></div>
         <div id="split-block" class="collapse">
           <button id="split-toggle" class="group-toggle" type="button" aria-expanded="true">
@@ -256,6 +286,7 @@
   </main>
 
   <nav class="dock" role="tablist" aria-label="Sections">
+    <span class="dock-pill" aria-hidden="true" hidden></span>
     <button class="tab" type="button" role="tab" data-tab="home"
       aria-controls="view-home" aria-selected="false">
       <span class="tab-icon" aria-hidden="true">
@@ -265,7 +296,7 @@
           <path d="M7.5 6a8 8 0 1 0 9 0"></path>
         </svg>
       </span>
-      <span>Status</span>
+      <span>Connect</span>
     </button>
 
     <button class="tab" type="button" role="tab" data-tab="servers"
@@ -337,8 +368,8 @@
     <div class="check-card" role="status" aria-live="polite">
       <span class="check-spinner" aria-hidden="true">
         <svg viewBox="0 0 48 48">
-          <g class="check-indicator-rotor">
-            <path class="check-indicator-shape"></path>
+          <g class="indicator-rotor">
+            <path class="indicator-shape"></path>
           </g>
         </svg>
       </span>

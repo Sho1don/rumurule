@@ -7,7 +7,7 @@
 # The application comes from the release tag itself, so the recipe can sit in
 # the tree it builds and the AUR copy stays byte-identical to it.
 pkgname=rumurule
-pkgver=0.9.3
+pkgver=0.9.4
 # A git source keeps the repository name, which is capitalized.
 _repo=RumuRule
 pkgrel=1

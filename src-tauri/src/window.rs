@@ -23,6 +23,7 @@ pub const FLUSH: Duration = Duration::from_millis(1500);
 pub fn open(app: &AppHandle) {
     if let Some(window) = app.get_webview_window("main") {
         let _ = window.show();
+        #[cfg(desktop)]
         let _ = window.unminimize();
         let _ = window.set_focus();
         return;
@@ -123,10 +124,10 @@ pub fn remember(window: &tauri::WebviewWindow) {
         return;
     };
     let logical = size.to_logical::<f64>(scale);
-    if let Some(state) = window.app_handle().try_state::<WindowState>() {
-        if let Ok(mut slot) = state.0.lock() {
-            *slot = Some((logical.width, logical.height));
-        }
+    if let Some(state) = window.app_handle().try_state::<WindowState>()
+        && let Ok(mut slot) = state.0.lock()
+    {
+        *slot = Some((logical.width, logical.height));
     }
 }
 

@@ -8,18 +8,18 @@
 
 ## Install
 
-Download `rumurule-0.9.3-1-x86_64.pkg.tar.zst` from the
-[0.9.3 pre-release](https://github.com/Sho1don/rumurule/releases/tag/v0.9.3)
+Download `rumurule-0.9.4-1-x86_64.pkg.tar.zst` from the
+[0.9.4 pre-release](https://github.com/Sho1don/rumurule/releases/tag/v0.9.4)
 and install it:
 
 ```sh
-sudo pacman -U rumurule-0.9.3-1-x86_64.pkg.tar.zst
+sudo pacman -U rumurule-0.9.4-1-x86_64.pkg.tar.zst
 ```
 
 On Debian 12+, Ubuntu 23.10+ and derivatives, take
-`rumurule_0.9.3-1_amd64.deb` from the same release and use
+`rumurule_0.9.4-1_amd64.deb` from the same release and use
 ```sh
-sudo apt install ./rumurule_0.9.3-1_amd64.deb
+sudo apt install ./rumurule_0.9.4-1_amd64.deb
 ```
 
 The package installs the GUI, the helper, the polkit action and a pinned Xray
@@ -44,7 +44,7 @@ Packages install the same layout into `/usr/bin`, `/usr/lib/rumurule` and `/usr/
 
 ## Servers
 
-- Paste a `vless://`, `vmess://`, `trojan://` or `ss://` link, or a subscription URL. Subscriptions may return a link list (plain or base64) or a JSON array of ready-made Xray configs; both are imported.
+- Paste a `vless://`, `vmess://`, `trojan://`, `ss://` or `hysteria2://` link, or a subscription URL. Subscriptions may return a link list (plain or base64) or a JSON array of ready-made Xray configs; both are imported.
 - A panel's `profile-title` header becomes the group name. Links that are not part of a subscription stay under **Saved servers**.
 - Each subscription header collapses its list, shows the server count and has its own latency and refresh buttons. Its `⋯` menu offers test, refresh, rename and remove; a server's menu offers test, rename, pin and remove.
 - **Settings -> Tunnel -> Check all** probes every server through the tunnel with the current split rules behind a dimmed overlay and lands on Servers, then marks each row: ✓ works, ? slow or answered on the second try, ✗ dead. Hover a mark for the reason.

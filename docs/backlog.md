@@ -39,18 +39,18 @@ Current state:
 
 | Protocol | Share links | Notes |
 | --- | --- | --- |
-| VLESS + REALITY | Yes | Including TLS, WS, gRPC and `xtls-rprx-vision` |
+| VLESS + REALITY | Yes | Including TLS, REALITY, WS, gRPC, HTTP, XHTTP, splithttp, httpupgrade and `xtls-rprx-vision` |
 | Trojan (TLS) | Yes | |
 | Shadowsocks (2022-blake3) | Yes | Method is passed through to Xray; needs a live 2022 test |
 | VMess (TLS) | Yes | |
-| Hysteria 2 | JSON subscriptions only | No `hysteria2://` parser yet; decide between Xray and a Hysteria sidecar |
+| Hysteria 2 | Yes (`hysteria2://`, `hy2://`) | Native outbound in Xray 26: auth, Salamander obfs, `pinSHA256`; `insecure=1` without a pin is gone along with `allowInsecure` |
 | TUIC | No | Needs a separate core or a different Xray build |
 | NaiveProxy | No | Needs the Naive core |
 | AmneziaWG | No | WireGuard-based; different data path from Xray |
 | AdGuard TrustTunnel | No | Research protocol and client support first |
 
 Research order: **Mieru** first
-(<https://github.com/enfein/mieru>), then Hysteria 2, TUIC and NaiveProxy.
+(<https://github.com/enfein/mieru>), then TUIC and NaiveProxy.
 
 ### Mieru and the GPL
 

@@ -70,6 +70,41 @@ pub fn build_config(profile: &Profile) -> Value {
     })
 }
 
+/// Prepare a subscription config for the local proxy ports.
+///
+/// FakeDNS only works with a TUN: it answers with addresses from its own pool,
+/// which nothing outside the tunnel can reach. Over SOCKS or HTTP the client
+/// sends a real host name, so the fake resolver and its sniffing hook are
+/// dropped and the remaining servers answer normally.
+pub fn proxy_config(base: &Value) -> Value {
+    let mut config = base.clone();
+    let Some(object) = config.as_object_mut() else {
+        return base.clone();
+    };
+    object.remove("fakedns");
+
+    if let Some(servers) = object
+        .get_mut("dns")
+        .and_then(|dns| dns.get_mut("servers"))
+        .and_then(Value::as_array_mut)
+    {
+        servers.retain(|server| server.as_str() != Some("fakedns"));
+    }
+
+    if let Some(inbounds) = object.get_mut("inbounds").and_then(Value::as_array_mut) {
+        for inbound in inbounds {
+            if let Some(overrides) = inbound
+                .pointer_mut("/sniffing/destOverride")
+                .and_then(Value::as_array_mut)
+            {
+                overrides.retain(|item| item.as_str() != Some("fakedns"));
+            }
+        }
+    }
+
+    config
+}
+
 /// Build a system-wide TUN configuration on top of a working proxy config.
 ///
 /// The base may come from a subscription (it already has outbounds, DNS and
@@ -260,11 +295,12 @@ fn pin_server_addresses(config: &mut Value) {
                 .as_str()
                 .unwrap_or("")
                 .to_string();
-            if !domain.is_empty() && domain.parse::<IpAddr>().is_err() {
-                if let Some(ip) = resolve_first(&domain) {
-                    outbound["settings"]["address"] = Value::String(ip.to_string());
-                    keep_server_name(outbound, &domain);
-                }
+            if !domain.is_empty()
+                && domain.parse::<IpAddr>().is_err()
+                && let Some(ip) = resolve_first(&domain)
+            {
+                outbound["settings"]["address"] = Value::String(ip.to_string());
+                keep_server_name(outbound, &domain);
             }
             continue;
         }
@@ -318,7 +354,7 @@ fn keep_server_name(outbound: &mut Value, domain: &str) {
         let empty = settings
             .get("serverName")
             .and_then(Value::as_str)
-            .map_or(true, str::is_empty);
+            .is_none_or(str::is_empty);
         if empty {
             settings["serverName"] = Value::String(domain.to_string());
         }
@@ -375,6 +411,25 @@ mod tests {
             .find(|rule| rule["port"] == 53)
             .and_then(|rule| rule["outboundTag"].as_str())
             .unwrap_or("")
+    }
+
+
+    #[test]
+    fn proxy_config_drops_the_fake_resolver() {
+        let base = json!({
+            "dns": { "servers": ["fakedns", "94.140.14.14"] },
+            "fakedns": [{ "ipPool": "198.18.0.0/15" }],
+            "inbounds": [{
+                "protocol": "socks",
+                "sniffing": { "enabled": true, "destOverride": ["fakedns", "tls"] }
+            }]
+        });
+        let config = super::proxy_config(&base);
+        assert!(config.get("fakedns").is_none());
+        assert_eq!(config["dns"]["servers"], json!(["94.140.14.14"]));
+        assert_eq!(config["inbounds"][0]["sniffing"]["destOverride"], json!(["tls"]));
+        // The source stays untouched for callers that still need the tunnel.
+        assert!(base.get("fakedns").is_some());
     }
 
     #[test]

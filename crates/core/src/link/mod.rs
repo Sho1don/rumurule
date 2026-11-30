@@ -143,7 +143,7 @@ pub(crate) fn xhttp_extra(
     if matches!(no_grpc_header.as_deref(), Some("1" | "true" | "yes")) {
         extra.insert("noGRPCHeader".into(), serde_json::json!(true));
     }
-    (!extra.is_empty()).then(|| serde_json::Value::Object(extra))
+    (!extra.is_empty()).then_some(serde_json::Value::Object(extra))
 }
 
 #[cfg(test)]

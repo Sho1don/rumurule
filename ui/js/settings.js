@@ -14,6 +14,9 @@ const pingUrl = document.querySelector("#ping-url");
 const pingProxy = document.querySelector("#ping-proxy");
 const tunToggle = document.querySelector("#tun-toggle");
 const showIpToggle = document.querySelector("#show-ip-toggle");
+const developerToggle = document.querySelector("#developer-toggle");
+const developerNote = document.querySelector("#developer-note");
+const homeEndpoint = document.querySelector("#home-endpoint");
 const tunStatus = document.querySelector("#tun-status");
 const tunInfo = document.querySelector("#tun-info");
 const pingBlock = document.querySelector("#ping-block");
@@ -30,10 +33,9 @@ const splitState = document.querySelector("#split-state");
 const coreVersion = document.querySelector("#core-version");
 
 let current = null;
-/// Whether the one-time privileged setup covers this user. Without it the
-/// system asks for a password at every tunnel start.
+// Whether the one-time privileged setup covers this user; without it the system asks for a password at every tunnel start.
 let setupInstalled = false;
-/// The setup offer is shown once per run, when TUN is switched on.
+// The setup offer is shown once per run, when TUN is switched on.
 let setupOffered = false;
 
 const isProxy = (kind) => kind === "proxy";
@@ -64,15 +66,13 @@ function splitSummaryText(mode, count) {
   return mode === "off" ? "off" : `${mode} · ${count}`;
 }
 
-/// Ready-made lists that would otherwise be typed by hand. The geo matchers
-/// read the data files installed next to the core.
+// Ready-made lists that would otherwise be typed by hand; the geo matchers read the data files installed next to the core.
 const SPLIT_PRESETS = {
   ru: ["geosite:category-ru", "geoip:ru"],
   private: ["geoip:private"],
 };
 
-/// Everything a preset can own. Applying one replaces the other presets
-/// instead of piling them up, while lines typed by hand survive.
+// Everything a preset can own; applying one replaces the other presets instead of piling them up, while lines typed by hand survive.
 const PRESET_ENTRIES = new Set(
   Object.values(SPLIT_PRESETS).flat().map((entry) => entry.toLowerCase()),
 );
@@ -95,6 +95,9 @@ function render(settings) {
   const tun = settings.tunnelMode === "tun";
   tunToggle.checked = tun;
   showIpToggle.checked = settings.showAddress === true;
+  developerToggle.checked = settings.developerMode === true;
+  developerNote.hidden = settings.developerMode !== true;
+  homeEndpoint.hidden = settings.developerMode !== true;
 
   const split = settings.split ?? { mode: "off", entries: [] };
   splitMode.value = split.mode ?? "off";
@@ -105,8 +108,7 @@ function render(settings) {
   showSplitFields(split.mode ?? "off");
 }
 
-/// The list only matters with a mode; while the tunnel is off the section stays
-/// as short as the switch it belongs to.
+// The list only matters with a mode; while the tunnel is off the section stays as short as the switch it belongs to.
 function showSplitFields(mode) {
   splitFields.hidden = mode === "off";
 }
@@ -141,8 +143,7 @@ async function refreshPrereqs() {
     } else {
       tunStatus.textContent = "ready";
     }
-    // Paths, the IP stack and errors are diagnostics: one hover away, not a
-    // permanent line under the switch.
+    // Paths, the IP stack and errors are diagnostics: one hover away, not a permanent line under the switch.
     const parts = [];
     if (prereqs.helper) parts.push(`helper ${prereqs.helper}`);
     if (prereqs.xray) parts.push(`xray ${prereqs.xray}`);
@@ -216,8 +217,7 @@ export async function initSettings() {
       appendLog(`tunnel mode: ${mode}`);
       if (mode === "tun") {
         refreshPrereqs();
-        // Turning TUN on is where the password starts to matter. Offer the
-        // one-time setup here instead of leaving a button in the panel.
+        // Turning TUN on is where the password starts to matter; offer the one-time setup here instead of leaving a button in the panel.
         if (!setupInstalled && !setupOffered) {
           setupOffered = true;
           openWelcome();
@@ -226,6 +226,19 @@ export async function initSettings() {
     } catch (error) {
       // The mode cannot change mid-session; put the switch back.
       render(current);
+      appendLog(`settings error: ${error}`);
+    }
+  });
+
+  developerToggle.addEventListener("change", async () => {
+    try {
+      const settings = await invoke("settings_set_developer", {
+        enabled: developerToggle.checked,
+      });
+      render(settings);
+      appendLog(`developer mode ${developerToggle.checked ? "on" : "off"}`);
+    } catch (error) {
+      developerToggle.checked = current?.developerMode === true;
       appendLog(`settings error: ${error}`);
     }
   });
@@ -263,15 +276,13 @@ export async function initSettings() {
   });
 
   const applyPreset = async (preset) => {
-    // A preset is a choice, not an addition: the previous preset's lines go
-    // away, hand-written ones stay.
+    // A preset is a choice, not an addition: the previous preset's lines go away, hand-written ones stay.
     const kept = splitEntries.value
       .split("\n")
       .map((entry) => entry.trim())
       .filter((entry) => entry && !PRESET_ENTRIES.has(entry.toLowerCase()));
     splitEntries.value = [...kept, ...preset].join("\n");
-    // A preset is only useful with a mode, so an untouched section switches to
-    // Bypass: the listed destinations skip the tunnel.
+    // A preset is only useful with a mode, so an untouched section switches to Bypass: the listed destinations skip the tunnel.
     if (splitMode.value === "off") splitMode.value = "bypass";
     showSplitFields(splitMode.value);
     await saveSplit();

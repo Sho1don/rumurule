@@ -5,10 +5,11 @@
     gap: 10px;
   }
 
-  /* Let the pill shrink with the window; the tabs above give up their width. */
+  /* Let the pill shrink with the window; the tabs above give up their width. The gesture bar needs more clearance than a desktop window edge. */
   .dock {
     width: calc(100vw - 2 * var(--pad));
     max-width: none;
+    bottom: calc(env(safe-area-inset-bottom) + 26px);
   }
 
   .view[data-active="true"] {
@@ -21,9 +22,7 @@
 
 
   .tab {
-    /* The dock spans the window on a phone, so the four tabs share that width
-       instead of keeping their desktop min-width and spilling outside the
-       pill. */
+    /* The dock spans the window on a phone, so the four tabs share that width instead of keeping their desktop min-width and spilling outside the pill. */
     flex: 1 1 0;
     min-width: 0;
     padding: 6px 4px 5px;
@@ -60,9 +59,7 @@
     min-width: 0;
   }
 
-  /* A server row stays one line: the name and its meta on the left, the probe
-     and the menu on the right. The full-width rules meant for forms would turn
-     every row into three stacked decks. */
+  /* A server row stays one line: the name and its meta on the left, the probe and the menu on the right. The full-width rules meant for forms would turn every row into three stacked decks. */
   .item-actions {
     width: auto;
     margin-left: 0;

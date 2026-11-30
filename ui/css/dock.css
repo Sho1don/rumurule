@@ -16,9 +16,28 @@
   box-shadow:
     0 10px 30px rgb(0 0 0 / 0.32),
     0 2px 6px rgb(0 0 0 / 0.22);
+  /* A horizontal drag on the dock belongs to the capsule, not to the page. */
+  touch-action: pan-y;
+  user-select: none;
+}
+
+/* M3 Expressive active indicator: one capsule glides between sections and stretches along the way; ui/js/dock-pill.js owns its position and width. */
+.dock-pill {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 56px;
+  height: 28px;
+  border-radius: 999px;
+  background: var(--md-active-indicator);
+  z-index: 0;
+  pointer-events: none;
+  will-change: transform, width;
 }
 
 .tab {
+  position: relative;
+  z-index: 1;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -32,12 +51,14 @@
   font-size: 0.72rem;
   font-weight: 500;
   letter-spacing: 0.01em;
-  transition: color 120ms ease, background-color 120ms ease;
+  transition: color 160ms var(--md-easing-standard);
 }
 
-.tab:hover {
-  filter: none;
-  background: var(--md-surface-container);
+@media (hover: hover) {
+  .tab:not([aria-selected="true"]):hover {
+    filter: none;
+    background: var(--md-surface-container);
+  }
 }
 
 .tab-icon {
@@ -46,7 +67,7 @@
   width: 56px;
   height: 28px;
   border-radius: 999px;
-  transition: background-color 140ms ease, color 140ms ease;
+  transition: color 160ms var(--md-easing-standard);
 }
 
 .tab-icon svg {
@@ -59,6 +80,23 @@
 }
 
 .tab[aria-selected="true"] .tab-icon {
-  background: var(--md-primary-container);
   color: var(--md-on-primary-container);
+}
+
+/* While the capsule is dragged, the destination under the finger previews its selected colours. */
+.tab[data-near="true"] {
+  color: var(--md-on-surface);
+}
+
+.tab[data-near="true"] .tab-icon {
+  color: var(--md-on-primary-container);
+}
+
+/* The capsule left the old destination, so it stops reading as selected until the finger lands. */
+.dock[data-dragging="true"] .tab[aria-selected="true"]:not([data-near="true"]) {
+  color: var(--md-on-surface-variant);
+}
+
+.dock[data-dragging="true"] .tab[aria-selected="true"]:not([data-near="true"]) .tab-icon {
+  color: var(--md-on-surface-variant);
 }

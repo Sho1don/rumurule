@@ -27,6 +27,12 @@ pub fn disconnect(
     if let Err(error) = proxy.disable() {
         let _ = app.emit(LOG_EVENT, format!("system proxy: {error}"));
     }
+    #[cfg(target_os = "android")]
+    {
+        crate::headless::stop();
+        crate::bridge::stop();
+        crate::vpn::stop(&app);
+    }
     state.stop()
 }
 

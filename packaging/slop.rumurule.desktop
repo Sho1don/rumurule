@@ -10,4 +10,4 @@ Terminal=false
 Categories=Network;
 Keywords=VPN;proxy;xray;vless;vmess;trojan;shadowsocks;hysteria;
 StartupNotify=true
-StartupWMClass=rumurule
+StartupWMClass=slop.rumurule

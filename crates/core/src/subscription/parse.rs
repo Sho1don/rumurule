@@ -212,12 +212,11 @@ fn decode_body(body: &str) -> String {
         &base64::engine::general_purpose::URL_SAFE,
         &base64::engine::general_purpose::URL_SAFE_NO_PAD,
     ] {
-        if let Ok(bytes) = engine.decode(&compact) {
-            if let Ok(text) = String::from_utf8(bytes) {
-                if text.contains("://") {
-                    return text;
-                }
-            }
+        if let Ok(bytes) = engine.decode(&compact)
+            && let Ok(text) = String::from_utf8(bytes)
+            && text.contains("://")
+        {
+            return text;
         }
     }
 

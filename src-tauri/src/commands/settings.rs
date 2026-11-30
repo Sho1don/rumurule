@@ -162,6 +162,18 @@ pub fn settings_set_show_address(
     Ok(settings.clone())
 }
 
+/// Show or hide the developer diagnostics.
+#[tauri::command]
+pub fn settings_set_developer(
+    state: State<'_, SettingsStore>,
+    enabled: bool,
+) -> Result<Settings, String> {
+    let mut settings = state.settings.lock().expect("settings poisoned");
+    settings.developer_mode = enabled;
+    state.persist(&settings)?;
+    Ok(settings.clone())
+}
+
 /// Choose how the server list measures latency.
 #[tauri::command]
 pub fn settings_set_ping(
