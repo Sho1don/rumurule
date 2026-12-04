@@ -90,13 +90,41 @@ How the helper owns the tunnel, resolves outbound domains and handles FakeDNS, M
 - **Bypass** sends the listed destinations around the tunnel, for example a bank, a local printer or `192.168.0.0/16`.
 - **Only** does the inverse: the listed destinations use the tunnel and everything else leaves through the physical link.
 
-The list becomes Xray routing rules, so it works in both proxy and TUN mode. Private ranges and loopback already skip the tunnel; a TUN session also keeps port 53 on the tunnel resolver. `full:`, `domain:`, `regexp:`, `geosite:` and `geoip:` prefixes are native matchers, and the package installs `geosite.dat` and `geoip.dat` next to the core, so `geosite:category-ru`, `geoip:ru` and `geoip:private` work out of the box. The **Preset** menu fills those in for you.
+The list becomes Xray routing rules, so it works in both proxy and TUN mode. Private ranges and loopback already skip the tunnel; a TUN session also keeps port 53 on the tunnel resolver. `full:`, `domain:`, `regexp:`, `geosite:` and `geoip:` prefixes are native matchers, and the package installs `geosite.dat` and `geoip.dat` next to the core, so `geosite:category-ru`, `geoip:ru` and `geoip:private` work out of the box. The **Russia direct** and **Private networks** buttons fill those in for you.
 
 ## Privacy
 
 The status tab and the server list hide IP endpoints by default: they show the label, protocol and transport only. **Settings -> Show server addresses** reveals the `server:port` details everywhere.
 
 ![Show server addresses](examples/privacy.png)
+
+## Architecture
+
+RumuRule is a Rust workspace in three parts. `crates/core` holds link parsing, Xray config building, subscriptions and storage, and has no Tauri dependency, so it can be tested on its own and reused by both clients. `src-tauri` is the thin bridge to the interface: commands, the Xray process, the system proxy, TUN and the tray; on Android the same crate exposes the VPN plugin. `ui` is plain ES modules over the DOM, with no framework.
+
+The desktop TUN path runs a separate `helper` binary through `pkexec`, so the window never runs as root. On Android the core runs as the app user, `VpnService` provides the tun descriptor, and a userspace bridge turns its packets into proxy connections.
+
+## Data
+
+Servers, subscriptions and settings live under `$XDG_CONFIG_HOME/slop.rumurule` on Linux and in the app's private storage on Android: `profiles.json`, `settings.json` and the generated `xray.json`.
+
+The store is JSON on purpose: the data is small, every change writes a temporary file and renames it, so a crash cannot leave a half-written store, and a subscription can be copied or restored by hand. A database enters when history does - pings, health checks, logs - and that is a later step, not a reason to add one now.
+
+## API and external services
+
+A subscription request carries HWID headers (`x-hwid`, `x-device-os`, `x-device-model`, `x-ver-app`) because some panels bind a subscription to one device; the id can be switched off or reset in **About**.
+
+The panel may answer with a plain or base64 link list, a JSON array of ready-made Xray configs, or an error message repeated for every server, and all three are handled. Headers such as `profile-title`, `subscription-userinfo` and `sub-info-*` provide the group name, traffic, expiry and the provider's block.
+
+The update check reads the GitHub Releases API for the matching repository: [Sho1don/rumurule](https://github.com/Sho1don/rumurule) on Linux and [Sho1don/rumurule-mobile](https://github.com/Sho1don/rumurule-mobile) on Android.
+
+## Home network
+
+A commercial VPN server cannot open your home LAN: it has no route there. To reach a server at home, run Xray on the home router or a small machine, give that host a route into the local network, and add it as a normal server in RumuRule.
+
+Then pick **Only** under **Split tunneling** and apply the **Private networks** preset: only `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16` and the other private ranges go through the tunnel, everything else keeps the normal route. That is the whole setup - one server entry and one preset.
+
+If the home server has a public address instead, the opposite works too: add the home subnet to **Bypass**, so traffic to it skips the tunnel while everything else uses the VPN.
 
 ## Xray lookup order
 
