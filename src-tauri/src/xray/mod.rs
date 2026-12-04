@@ -35,10 +35,7 @@ pub fn version(binary: &Path) -> Result<String, String> {
     binary::version(binary)
 }
 
-/// Reject a configuration before it produces a tunnel-shaped failure.
-///
-/// `-test` parses and builds every outbound and inbound without opening a
-/// socket, so a schema change in a new core shows up as one readable line.
+/// Reject a config before it becomes a tunnel-shaped failure: `-test` parses and builds every outbound and inbound without opening a socket.
 fn check_config(binary: &Path, path: &Path) -> Result<(), String> {
     let mut command = std::process::Command::new(binary);
     command.arg("run").arg("-test").arg("-c").arg(path);
@@ -336,8 +333,7 @@ impl XrayManager {
                     status.since = inner.since;
                     inner.running = Some(Running::Tun(session));
                 } else {
-                    // Stopping waits for the root helper; never block a caller
-                    // (a status poll) on that.
+                    // Stopping waits for the root helper, so never block a status poll on it.
                     inner.died = true;
                     inner.since = None;
                     thread::spawn(move || session.stop());

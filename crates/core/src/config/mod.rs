@@ -1,5 +1,3 @@
-//! Xray configuration generation.
-
 mod outbound;
 mod routing;
 mod split;
@@ -70,12 +68,7 @@ pub fn build_config(profile: &Profile) -> Value {
     })
 }
 
-/// Prepare a subscription config for the local proxy ports.
-///
-/// FakeDNS only works with a TUN: it answers with addresses from its own pool,
-/// which nothing outside the tunnel can reach. Over SOCKS or HTTP the client
-/// sends a real host name, so the fake resolver and its sniffing hook are
-/// dropped and the remaining servers answer normally.
+/// Prepare a subscription config for the local proxy ports: FakeDNS answers from a pool nothing outside a TUN can reach, so its resolver and sniffing hook are dropped.
 pub fn proxy_config(base: &Value) -> Value {
     let mut config = base.clone();
     let Some(object) = config.as_object_mut() else {
@@ -105,16 +98,7 @@ pub fn proxy_config(base: &Value) -> Value {
     config
 }
 
-/// Build a system-wide TUN configuration on top of a working proxy config.
-///
-/// The base may come from a subscription (it already has outbounds, DNS and
-/// routing) or from [`build_config`]. FakeDNS and the local resolver are
-/// dropped: through a TUN every destination is an address, so DNS has to return
-/// real addresses, and a local resolver would point back into the tunnel.
-///
-/// Xray creates the interface, applies the default routes and keeps its own
-/// upstream sockets bound to the physical interface, so traffic to the server
-/// never re-enters the tunnel. `ipv6` follows the host's default route.
+/// Build a TUN config on top of a proxy config: FakeDNS and the local resolver are dropped because a TUN needs real addresses, and Xray keeps its upstream sockets bound to the physical interface so traffic to the server never re-enters the tunnel.
 pub fn tun_config(base: &Value, ipv6: bool) -> Value {
     let mut config = base.clone();
     pin_server_addresses(&mut config);
@@ -175,9 +159,7 @@ pub fn tun_config(base: &Value, ipv6: bool) -> Value {
     let strategy = base["routing"]["domainStrategy"]
         .as_str()
         .unwrap_or("IPIfNonMatch");
-    // Keep the rest of the subscription routing intact: balancers, observatory
-    // references and matcher options are just as load-bearing as the rules.
-    // Rules that point at a balancer fail the whole start if it goes missing.
+    // Keep the rest of the subscription routing: balancers, observatory references and matcher options are as load-bearing as the rules, and a rule pointing at a missing balancer fails the whole start.
     let mut routing = base["routing"].clone();
     if !routing.is_object() {
         routing = json!({});
@@ -192,8 +174,7 @@ pub fn tun_config(base: &Value, ipv6: bool) -> Value {
     if ipv6 {
         routes.push("::/0");
     }
-    // Local endpoints stay available next to the TUN, so apps can pick either
-    // path and the system proxy keeps working.
+    // Local endpoints stay available next to the TUN, so apps can pick either path and the system proxy keeps working.
     object.insert(
         "inbounds".into(),
         json!([
@@ -208,8 +189,7 @@ pub fn tun_config(base: &Value, ipv6: bool) -> Value {
             },
             "settings": {
                 "name": TUN_INTERFACE,
-                // Smaller than the usual 1500: a tunneled packet must still fit
-                // the path MTU, or large TLS handshakes stall.
+                // Smaller than the usual 1500: a tunneled packet must still fit the path MTU, or large TLS handshakes stall.
                 "mtu": 1400,
                 "gateway": [TUN_GATEWAY],
                 "autoSystemRoutingTable": routes,
@@ -277,13 +257,7 @@ fn tunnel_dns(base: &Value, ipv6: bool) -> Value {
     dns
 }
 
-/// Convenience wrapper for link-imported profiles without a stored config.
-/// Resolves the domains of outbound servers before the tunnel starts.
-///
-/// Inside the tunnel the system resolver answers from the tunnel itself, so an
-/// outbound that still holds a domain can never come up: resolving the server
-/// address would need the tunnel the server provides. The domain is kept as the
-/// TLS/REALITY server name, which is what the server checks.
+/// Link-imported profile without a stored config: resolve outbound domains before the tunnel starts, since inside it the resolver would need the tunnel the server provides; the domain stays as the TLS/REALITY server name.
 fn pin_server_addresses(config: &mut Value) {
     let Some(outbounds) = config["outbounds"].as_array_mut() else {
         return;
@@ -477,8 +451,7 @@ mod tests {
 
     #[test]
     fn tun_config_keeps_balancers_referenced_by_rules() {
-        // Subscriptions ship balancer-based routing; dropping the balancers
-        // makes Xray refuse to start the whole configuration.
+        // Subscriptions ship balancer-based routing; dropping the balancers makes Xray refuse to start the whole config.
         let base = serde_json::json!({
             "outbounds": [
                 { "tag": "proxy", "protocol": "vless" },

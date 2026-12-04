@@ -1,5 +1,3 @@
-//! Saved server entries.
-
 use serde_json::Value;
 
 use super::{id_for, Store};

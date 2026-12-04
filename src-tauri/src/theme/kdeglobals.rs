@@ -1,5 +1,3 @@
-//! Parsing of `~/.config/kdeglobals`.
-
 use serde::Serialize;
 
 /// Colors reported by the desktop environment.

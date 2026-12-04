@@ -103,8 +103,7 @@ pub struct Profile {
     /// Hysteria 2 accepts any certificate when the link says `insecure=1`.
     #[serde(default, skip_serializing_if = "is_false")]
     pub insecure: bool,
-    /// Transport mode: XHTTP (`auto`, `packet-up`, `stream-up`, `stream-one`)
-    /// or gRPC (`gun` or `multi`).
+    /// Transport mode: XHTTP (`auto`, `packet-up`, `stream-up`, `stream-one`) or gRPC (`gun`, `multi`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mode: Option<String>,
     /// `headerType` of the TCP transport; `http` wraps the stream in HTTP/1.1.
@@ -158,6 +157,23 @@ pub struct Entry {
     pub pinned: bool,
 }
 
+/// Provider text above the server list: the `sub-info-*` fields Happ reads, plus the announcement.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SubscriptionNotice {
+    #[serde(default)]
+    pub text: Option<String>,
+    /// red, blue or green; the provider picks the action colour.
+    #[serde(default)]
+    pub color: Option<String>,
+    #[serde(default)]
+    pub button_text: Option<String>,
+    #[serde(default)]
+    pub button_link: Option<String>,
+    #[serde(default)]
+    pub announce: Option<String>,
+}
+
 /// A remote list of servers.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -166,4 +182,16 @@ pub struct Subscription {
     pub url: String,
     #[serde(default)]
     pub title: String,
+    /// Allowance in bytes: 0 means unlimited, `None` means the panel sent none.
+    #[serde(default)]
+    pub limit: Option<u64>,
+    /// Traffic used so far, from the same header. `None` when unreported.
+    #[serde(default)]
+    pub used: Option<u64>,
+    /// Expiry as a Unix timestamp, when the panel reports one.
+    #[serde(default)]
+    pub expire: Option<u64>,
+    /// Informational block the provider sends with the subscription.
+    #[serde(default)]
+    pub notice: SubscriptionNotice,
 }

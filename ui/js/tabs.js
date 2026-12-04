@@ -26,13 +26,12 @@ function activeTab() {
   return tabs.find((tab) => tab.getAttribute("aria-selected") === "true")?.dataset.tab;
 }
 
-/** Tab `step` positions away from `name`, or null at the ends. */
 function adjacent(name, step) {
   const index = names.indexOf(name) + step;
   return index >= 0 && index < names.length ? names[index] : null;
 }
 
-/** Which way the screen travels to reach `name`: -1 back, 1 forward, 0 stay. */
+// Travel direction to `name`: -1 back, 1 forward, 0 stay.
 function stepTo(name) {
   const from = names.indexOf(activeTab());
   const to = names.indexOf(name);
@@ -55,7 +54,7 @@ function playFade(name) {
   playClass(name, "fade-through", 300);
 }
 
-/** Add `effect` for one run, then drop it so a later visit replays cleanly. */
+// One run only, so the next visit can replay the same class.
 function playClass(name, effect, fallbackMs) {
   // Clear leftovers: a view hidden mid-animation never fires animationend, so its class would replay on the next visit.
   for (const tab of tabs) {
@@ -67,7 +66,7 @@ function playClass(name, effect, fallbackMs) {
   }
 
   const view = viewOf(name);
-  void view.offsetWidth;
+  void view.offsetWidth; // force a reflow, or adding the class again does nothing
   view.classList.add(effect);
 
   const clear = () => view.classList.remove(effect);
@@ -76,7 +75,7 @@ function playClass(name, effect, fallbackMs) {
   setTimeout(clear, fallbackMs);
 }
 
-/** Scroll offsets per section, so a rebuilt window comes back where the last one was: the tray closes the window instead of hiding it, and the process that holds the DOM is stopped. */
+// Scroll offsets per section: closing to the tray kills the web process, so the DOM comes back empty.
 const scrollMemory = readScrolls();
 let scrollTimer = 0;
 
@@ -101,7 +100,6 @@ function saveScroll(name, top) {
   }, 150);
 }
 
-/** Applies the stored offset, retrying while the section is still empty. */
 function restoreScroll(name, tries = 0) {
   const view = viewOf(name);
   const top = scrollMemory[name];
@@ -114,7 +112,6 @@ function restoreScroll(name, tries = 0) {
   }
 }
 
-/** Show one view and mark its tab as selected. */
 function activate(name, { persist = true, slide = 0, fade = false } = {}) {
   if (!names.includes(name)) return;
 
@@ -131,13 +128,13 @@ function activate(name, { persist = true, slide = 0, fade = false } = {}) {
     try {
       localStorage.setItem(STORAGE_KEY, name);
     } catch {
-      // Storage can be disabled; the dock still works without it.
+      // Storage disabled.
     }
   }
 
   restoreScroll(name);
 
-  // A swipe or a dock tap carries a direction and slides the view along X; a check fades through and the initial restore animates nothing.
+  // Swipe and dock tap carry a direction, a check fades, the first restore animates nothing.
   if (slide) playSlide(name, slide);
   else if (fade) playFade(name);
   else viewOf(name).classList.remove("slide-from-right", "slide-from-left", "fade-through");
@@ -212,20 +209,19 @@ function endDrag(event, cancelled = false) {
   if (target) activate(target, { slide: step });
 }
 
-/** Show a section from outside the dock, e.g. after starting a check. */
+// For callers outside the dock, e.g. after starting a check.
 export function showTab(name, options = {}) {
   // Without an explicit direction the view travels like a swipe would.
   const slide = options.fade ? 0 : stepTo(name);
   activate(name, { slide, ...options });
 }
 
-/** Wire the dock, swipes and keyboard, then restore the last section. */
 export function initTabs() {
   let saved = null;
   try {
     saved = localStorage.getItem(STORAGE_KEY);
   } catch {
-    // Ignore unavailable storage.
+    // Storage unavailable: start on the default tab.
   }
 
   activate(saved && names.includes(saved) ? saved : DEFAULT_TAB, { persist: false });
@@ -254,13 +250,12 @@ export function initTabs() {
   window.addEventListener("pointerup", pill.end);
   window.addEventListener("pointercancel", (event) => pill.end(event, true));
 
-  // The dock changes size with the window and the font; the capsule snaps to the selected icon at the new geometry instead of animating across it.
+  // Snap on resize: the capsule must not fly across the dock when the geometry changes.
   window.addEventListener("resize", () => pill.snap());
   if (typeof ResizeObserver === "function") {
     new ResizeObserver(() => pill.snap()).observe(dock);
   }
 
-  // Arrow keys move between tabs, as expected for a tab list.
   document.addEventListener("keydown", (event) => {
     if (!event.target.matches("[data-tab]")) return;
     const step = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;

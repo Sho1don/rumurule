@@ -5,7 +5,8 @@ use std::{path::PathBuf, sync::Mutex};
 use tauri::{AppHandle, Emitter, Manager, State};
 
 use rumurule_core::{
-    subscription::Device, Endpoints, PingKind, PingMode, Settings, SplitTunnel, TunnelMode,
+    subscription::Device, AppMode, Endpoints, PingKind, PingMode, Settings, SplitTunnel,
+    TunnelMode,
 };
 
 use crate::system_proxy::SystemProxy;
@@ -146,6 +147,24 @@ pub fn settings_set_split(
         .collect();
     let mut settings = state.settings.lock().expect("settings poisoned");
     settings.split = SplitTunnel { mode, entries };
+    state.persist(&settings)?;
+    Ok(settings.clone())
+}
+
+/// Choose which Android apps the VPN covers; the service applies it on connect.
+#[tauri::command]
+pub fn settings_set_apps(
+    state: State<'_, SettingsStore>,
+    mode: AppMode,
+    apps: Vec<String>,
+) -> Result<Settings, String> {
+    let mut settings = state.settings.lock().expect("settings poisoned");
+    settings.app_mode = mode;
+    settings.apps = apps
+        .into_iter()
+        .map(|package| package.trim().to_string())
+        .filter(|package| !package.is_empty())
+        .collect();
     state.persist(&settings)?;
     Ok(settings.clone())
 }

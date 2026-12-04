@@ -1,5 +1,3 @@
-//! Forwarding of the child process output to the UI.
-
 use std::{
     collections::VecDeque,
     io::{BufRead, BufReader, Read},

@@ -1,9 +1,4 @@
-//! Privileged TUN helper.
-//!
-//! The GUI never runs as root. It starts this binary through `pkexec`, which
-//! asks polkit for the `slop.rumurule.tunnel` action, and the helper then owns
-//! the root Xray process. It validates the configuration it is given, keeps a
-//! private copy, forwards signals and removes whatever Xray leaves behind.
+//! Privileged TUN helper: pkexec starts it, it validates the config, owns the root Xray process and forwards signals; the GUI never runs as root.
 
 use std::{
     fs,
@@ -98,9 +93,7 @@ const SYSTEM_MARKER: &str = "/usr/lib/rumurule/setup.json";
 
 const POLICY: &str = include_str!("../../packaging/slop.rumurule.tunnel.policy");
 
-/// Grants the user who ran the setup passwordless access to this one action.
-/// The uid placeholder is replaced at install time, so other accounts still
-/// get the regular polkit prompt.
+/// Grants the user who ran setup passwordless access to this one action; the uid placeholder is replaced at install time, so other accounts still get the prompt.
 const RULE: &str = r#"// Installed by RumuRule. Allows the user who set up the tunnel to start it
 // without a password; the helper still validates every configuration file.
 polkit.addRule(function (action, subject) {
@@ -114,8 +107,7 @@ polkit.addRule(function (action, subject) {
 });
 "#;
 
-/// One-time privileged setup: install the helper, the polkit action and a
-/// per-user rule, so later connects never ask for a password again.
+/// One-time setup: install the helper, the polkit action and a per-user rule, so later connects never ask for a password.
 fn install() -> Result<(), String> {
     require_root()?;
     let uid = std::env::var("PKEXEC_UID")
@@ -357,8 +349,7 @@ fn supervise(
     let mut checked = Instant::now();
     let mut failures = 0u8;
     loop {
-        // Something outside can remove the link (a manual `ip link delete`, a
-        // network manager). Xray then keeps running with a dead fd.
+        // Something outside can remove the link (a manual `ip link delete`, a network manager) and Xray keeps running with a dead fd.
         let up = link.exists();
         if up {
             seen = true;
@@ -395,8 +386,7 @@ fn supervise(
             eprintln!("[tun] GUI process {owner} is gone");
             return shutdown(child);
         }
-        // A live tunnel can break later: the network changes, the server goes
-        // away. Never leave the machine routing everything into a dead tunnel.
+        // A live tunnel can break later: the network changes or the server goes away, so never leave the machine routing into a dead tunnel.
         if health.target.is_some() && checked.elapsed() >= HEALTH_INTERVAL {
             checked = Instant::now();
             if healthy(health, Duration::from_secs(4)) {
@@ -446,16 +436,14 @@ fn startup_check(health: &Health) -> bool {
     if health.target.is_none() {
         return true;
     }
-    // A dead server must fail fast: the window waits at ~68% while this runs,
-    // so the whole probe keeps a tight budget instead of stalling on retries.
+    // A dead server must fail fast: the window waits at ~68% while this runs, so keep a tight budget instead of stalling on retries.
     let deadline = Instant::now() + Duration::from_secs(12);
     for attempt in 0..4 {
         let left = deadline.saturating_duration_since(Instant::now());
         if left.is_zero() {
             break;
         }
-        // One dial gets at most four seconds; the rest of the budget is left
-        // for a retry, because the first one through a fresh tunnel is slow.
+        // At most four seconds per dial; the rest is left for a retry, because the first one through a fresh tunnel is slow.
         if healthy(health, left.min(Duration::from_secs(4))) {
             return true;
         }
@@ -465,9 +453,7 @@ fn startup_check(health: &Health) -> bool {
     false
 }
 
-/// Sends an HTTP request through the tunnel's own SOCKS port and waits for a
-/// byte back: a black-holed upstream answers nothing. The budget caps the
-/// whole exchange, so a silent server cannot hold the connect screen hostage.
+/// One HTTP request through the tunnel's own SOCKS port, waiting for a byte back: a black-holed upstream answers nothing, and the budget keeps a silent server from holding the connect screen.
 fn healthy(health: &Health, budget: Duration) -> bool {
     let Some((host, port)) = health.target else {
         return true;

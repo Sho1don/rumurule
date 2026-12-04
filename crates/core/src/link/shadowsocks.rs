@@ -1,5 +1,4 @@
-//! `ss://` links, both the modern `method:password@host` and the legacy
-//! fully base64-encoded form.
+//! `ss://` links, both the modern `method:password@host` and the legacy fully base64-encoded form.
 
 use super::{base64_decode, decode, Error, Result};
 use crate::model::{Network, Profile, Security};

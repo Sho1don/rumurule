@@ -1,7 +1,4 @@
-//! Shared logic: link parsing, Xray config building and persistent storage.
-//!
-//! This crate has no Tauri dependency, so every module can be tested on its
-//! own with `cargo test -p rumurule-core`.
+//! Shared logic: link parsing, Xray config building and storage; no Tauri dependency, so every module is tested on its own.
 
 pub mod config;
 pub mod link;
@@ -14,7 +11,7 @@ pub mod subscription;
 pub use link::{parse_link, Error};
 pub use model::{Entry, Network, Profile, Security, Subscription};
 pub use proxy::Endpoints;
-pub use settings::{PingKind, PingMode, Settings, SplitMode, SplitTunnel, TunnelMode};
+pub use settings::{AppMode, PingKind, PingMode, Settings, SplitMode, SplitTunnel, TunnelMode};
 pub use store::Store;
 pub use subscription::{fetch, panel_error, parse_configs, parse_subscription, Device, Imported};
 

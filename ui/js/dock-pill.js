@@ -1,26 +1,25 @@
 // M3 Expressive active indicator for the dock: one capsule that glides between sections on a spatial spring and follows the finger during a drag.
 
-// Soft enough to show the travel at 60 and 30 FPS alike: a stiffer spring crossed the dock in a handful of frames, which reads as a jump, not a glide.
+// Tuned on 30 FPS: a stiffer spring crossed the dock in a few frames and read as a jump, not a glide.
 const SPRING_STIFFNESS = 300;
 const SPRING_DAMPING = 0.82;
-// How much speed stretches the capsule, in extra pixels per px/s, capped so it stays inside the dock.
+// Extra pixels per px/s of travel; the cap keeps the capsule inside the dock.
 const STRETCH_GAIN = 0.014;
 const STRETCH_MAX = 22;
-// A moving capsule also flattens a little, the way a soft shape squashes while it is pulled; it springs back when the motion stops.
 const SQUASH_GAIN = 0.008;
 const SQUASH_MAX = 7;
-const SQUASH_FLOOR = 16;
-// The leading end rounds off into a flatter side while it travels or presses against an end tab; 550 px/s reads as fully pressed.
+const SQUASH_FLOOR = 16; // never flatter than this, or the capsule turns into a dash
+// 550 px/s of travel reads as fully pressed against an end tab.
 const FLAT_SPEED = 550;
 const FLAT_MIN = 3;
 const DRAG_START = 4;
-// A release only nudges the spring: at full finger speed the capsule flew past the chosen icon and had to come back, which read as "it goes further than my finger".
+// Only a nudge: at full finger speed the capsule flew past the icon and came back, which read as "it goes further than my finger".
 const RELEASE_GAIN = 0.35;
 const RELEASE_SPEED_MAX = 900;
 
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 
-/** Drives the capsule inside `dock`; `onSelect` is called with the section under the finger when a drag is released, and the caller activates it while the spring picks the motion up from there. */
+// `onSelect` fires with the section under the finger; the caller activates it while the spring picks the motion up.
 export function createDockPill({ dock, tabs, activeTab, onSelect }) {
   const pill = dock?.querySelector(".dock-pill");
 
@@ -44,7 +43,7 @@ export function createDockPill({ dock, tabs, activeTab, onSelect }) {
     );
   }
 
-  /** Every icon box in dock coordinates, measured in one pass; a drag caches the result, so pointer moves never force a layout read. */
+  // Every icon box in dock coordinates, measured in one pass; a drag caches it, so pointer moves never force a layout read.
   function tabBoxes() {
     if (!dock) return null;
     const outer = dock.getBoundingClientRect();
@@ -104,7 +103,6 @@ export function createDockPill({ dock, tabs, activeTab, onSelect }) {
       return;
     }
 
-    // The capsule stretches and flattens symmetrically around its moving centre, so it reads as one soft body carried by the spring.
     const speed = Math.abs(velocity);
     const stretch = Math.min(STRETCH_MAX, speed * STRETCH_GAIN);
     const nextWidth = width + stretch;
@@ -120,7 +118,6 @@ export function createDockPill({ dock, tabs, activeTab, onSelect }) {
     frame = requestAnimationFrame(step);
   }
 
-  /** Snap or glide the capsule to the selected destination. */
   function sync({ animate = true } = {}) {
     const geo = tabBoxes();
     if (!geo) return;
@@ -148,7 +145,7 @@ export function createDockPill({ dock, tabs, activeTab, onSelect }) {
     if (!frame) frame = requestAnimationFrame(step);
   }
 
-  /** The tab whose icon the finger is on, or the nearest one. */
+  // The tab whose icon the finger is on, or the nearest one.
   function tabAt(x, boxes = tabBoxes()?.boxes) {
     if (!boxes) return null;
     let best = null;
@@ -197,7 +194,7 @@ export function createDockPill({ dock, tabs, activeTab, onSelect }) {
     if (!drag.moved) {
       if (Math.abs(event.clientX - drag.startX) < DRAG_START) return;
       drag.moved = true;
-      // The capsule leaves its spring path and follows the finger exactly.
+      // Leave the spring path: from here the capsule follows the finger exactly.
       if (frame) cancelAnimationFrame(frame);
       frame = 0;
       dock.dataset.dragging = "true";
@@ -218,7 +215,6 @@ export function createDockPill({ dock, tabs, activeTab, onSelect }) {
     target = x;
     velocity = 0;
     markNear(x, drag.geo.boxes);
-    // The capsule squashes while it is pulled, so a fast drag reads as a soft shape rather than a rigid pill.
     const speed = Math.abs(drag.shape);
     // Pushing past an end tab presses the capsule against it, so the end square off even under a slow finger.
     paint(

@@ -1,12 +1,12 @@
-// Device binding and latency probe settings.
-
 import { invoke } from "./api.js";
+import { openAboutPage } from "./about.js";
+import { openAppsPage } from "./apps.js";
+import { currentLocale, setLocale, t } from "./i18n.js";
+import { currentTheme, setTheme } from "./theme.js";
+import { initPopupSelect, syncPopupSelects } from "./popup-select.js";
 import { appendLog } from "./log.js";
 import { openWelcome } from "./welcome.js";
 
-const toggle = document.querySelector("#hwid-toggle");
-const value = document.querySelector("#hwid-value");
-const reset = document.querySelector("#hwid-reset");
 const proxyToggle = document.querySelector("#proxy-toggle");
 const pingKinds = [...document.querySelectorAll('input[name="ping-kind"]')];
 const pingMode = document.querySelector("#ping-mode");
@@ -31,6 +31,11 @@ const presetPrivate = document.querySelector("#split-preset-private");
 const splitEntries = document.querySelector("#split-entries");
 const splitState = document.querySelector("#split-state");
 const coreVersion = document.querySelector("#core-version");
+const openApps = document.querySelector("#open-apps");
+const openAbout = document.querySelector("#open-about");
+const themeSwitch = document.querySelector("#theme-switch");
+const themeButtons = [...document.querySelectorAll("#theme-switch [data-theme]")];
+const themePill = document.querySelector("#theme-switch .segment-pill");
 
 let current = null;
 // Whether the one-time privileged setup covers this user; without it the system asks for a password at every tunnel start.
@@ -40,11 +45,15 @@ let setupOffered = false;
 
 const isProxy = (kind) => kind === "proxy";
 
-const PING_LABELS = { proxy: "Via proxy", tcp: "TCP", icmp: "ICMP" };
+const PING_LABELS = { proxy: "settings.pingProxy", tcp: "TCP", icmp: "ICMP" };
+const PING_MODES = {
+  default: "settings.pingDefault",
+  double: "settings.pingDouble",
+  keepalive: "settings.pingKeepalive",
+};
 const PING_COLLAPSED_KEY = "rumurule.pingCollapsed";
 const SPLIT_COLLAPSED_KEY = "rumurule.splitCollapsed";
 
-/** Collapsed the way server groups are: remembered across restarts. */
 function setPingCollapsed(collapsed) {
   pingBlock.dataset.collapsed = String(collapsed);
   pingToggle.setAttribute("aria-expanded", String(!collapsed));
@@ -52,8 +61,10 @@ function setPingCollapsed(collapsed) {
 }
 
 function pingSummaryText(kind, mode) {
-  const label = PING_LABELS[kind] ?? "TCP";
-  return isProxy(kind) ? `${label} · ${mode}` : label;
+  const key = PING_LABELS[kind] ?? "TCP";
+  const label = key.includes(".") ? t(key) : key;
+  const modeKey = PING_MODES[mode];
+  return isProxy(kind) ? `${label} · ${t(modeKey ?? "settings.pingDefault")}` : label;
 }
 
 function setSplitCollapsed(collapsed) {
@@ -63,7 +74,9 @@ function setSplitCollapsed(collapsed) {
 }
 
 function splitSummaryText(mode, count) {
-  return mode === "off" ? "off" : `${mode} · ${count}`;
+  if (mode === "off") return t("settings.off");
+  const key = mode === "bypass" ? "settings.splitBypassShort" : "settings.splitOnlyShort";
+  return `${t(key)} · ${count}`;
 }
 
 // Ready-made lists that would otherwise be typed by hand; the geo matchers read the data files installed next to the core.
@@ -72,16 +85,12 @@ const SPLIT_PRESETS = {
   private: ["geoip:private"],
 };
 
-// Everything a preset can own; applying one replaces the other presets instead of piling them up, while lines typed by hand survive.
 const PRESET_ENTRIES = new Set(
   Object.values(SPLIT_PRESETS).flat().map((entry) => entry.toLowerCase()),
 );
 
 function render(settings) {
   current = settings;
-  toggle.checked = settings.hwidEnabled;
-  value.textContent = settings.hwid;
-  value.title = settings.hwid;
   proxyToggle.checked = settings.systemProxy;
 
   for (const radio of pingKinds) {
@@ -106,9 +115,10 @@ function render(settings) {
   if (document.activeElement !== splitEntries) splitEntries.value = entries;
   splitState.textContent = splitSummaryText(split.mode, split.entries?.length ?? 0);
   showSplitFields(split.mode ?? "off");
+  syncPopupSelects();
 }
 
-// The list only matters with a mode; while the tunnel is off the section stays as short as the switch it belongs to.
+// With the tunnel off the list would only make the section longer.
 function showSplitFields(mode) {
   splitFields.hidden = mode === "off";
 }
@@ -137,11 +147,11 @@ async function refreshPrereqs() {
     setupInstalled = setup?.installed === true && setup?.userMatches === true;
     const prereqs = await invoke("tun_prereqs");
     if (!prereqs.helper) {
-      tunStatus.textContent = "helper missing";
+      tunStatus.textContent = t("settings.helperMissing");
     } else if (!prereqs.polkit) {
-      tunStatus.textContent = "polkit missing";
+      tunStatus.textContent = t("settings.polkitMissing");
     } else {
-      tunStatus.textContent = "ready";
+      tunStatus.textContent = t("settings.ready");
     }
     // Paths, the IP stack and errors are diagnostics: one hover away, not a permanent line under the switch.
     const parts = [];
@@ -153,9 +163,9 @@ async function refreshPrereqs() {
     tunInfo.hidden = false;
     coreVersion.textContent = prereqs.xrayVersion
       ? `Xray ${prereqs.xrayVersion}`
-      : "Xray not found";
+      : t("settings.xrayNotFound");
   } catch (error) {
-    tunStatus.textContent = "unavailable";
+    tunStatus.textContent = t("settings.unavailable");
     tunInfo.title = String(error);
     tunInfo.hidden = false;
   }
@@ -180,23 +190,80 @@ async function savePing() {
   }
 }
 
-/** Load settings and wire the controls. */
+let themeIndex = 0;
+let themeAnim = null;
+
+// Same sliding indicator as the language switch, with three segments.
+function paintTheme(value, animate = false) {
+  const index = Math.max(
+    0,
+    themeButtons.findIndex((button) => button.dataset.theme === value),
+  );
+  for (const button of themeButtons) {
+    button.setAttribute("aria-checked", String(button.dataset.theme === value));
+  }
+  themeSwitch.dataset.selected = value;
+  if (themePill) {
+    const from = themeIndex * 100;
+    const to = index * 100;
+    themeAnim?.cancel();
+    themePill.style.transform = `translateX(${to}%)`;
+    if (animate && from !== to) {
+      themeAnim = themePill.animate(
+        [
+          { transform: `translateX(${from}%) scaleX(1)` },
+          {
+            transform: `translateX(${(from + to) / 2}%) scaleX(1.06)`,
+            offset: 0.45,
+          },
+          { transform: `translateX(${to}%) scaleX(1)` },
+        ],
+        { duration: 460, easing: "cubic-bezier(0.2, 0.8, 0.2, 1)" },
+      );
+    }
+  }
+  themeIndex = index;
+}
+
 export async function initSettings() {
+  paintTheme(currentTheme());
+  for (const button of themeButtons) {
+    button.addEventListener("click", () => setTheme(button.dataset.theme));
+    button.addEventListener("keydown", (event) => {
+      const step = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
+      if (!step) return;
+      event.preventDefault();
+      const next =
+        themeButtons[
+          (themeButtons.indexOf(button) + step + themeButtons.length) %
+            themeButtons.length
+        ];
+      next.focus();
+      setTheme(next.dataset.theme);
+    });
+  }
+  document.addEventListener("rumurule:theme", () => paintTheme(currentTheme(), true));
+  initPopupSelect(splitMode);
+  initPopupSelect(pingMode);
+  openApps.addEventListener("click", openAppsPage);
+  openAbout.addEventListener("click", openAboutPage);
+  const localeSelect = document.querySelector("#locale-select");
+  localeSelect.value = currentLocale();
+  initPopupSelect(localeSelect);
+  localeSelect.addEventListener("change", () => setLocale(localeSelect.value));
+
+  // The switch repaints the marked markup; the values computed in this module follow here.
+  document.addEventListener("rumurule:locale", () => {
+    syncPopupSelects();
+    if (current) render(current);
+    refreshPrereqs();
+  });
+
   try {
     render(await invoke("settings_get"));
   } catch (error) {
     appendLog(`settings error: ${error}`);
   }
-
-  toggle.addEventListener("change", async () => {
-    try {
-      render(await invoke("settings_set_hwid", { enabled: toggle.checked }));
-      appendLog(`hwid ${toggle.checked ? "enabled" : "disabled"}`);
-    } catch (error) {
-      toggle.checked = current?.hwidEnabled ?? true;
-      appendLog(`settings error: ${error}`);
-    }
-  });
 
   proxyToggle.addEventListener("change", async () => {
     try {
@@ -302,13 +369,4 @@ export async function initSettings() {
   }
   pingMode.addEventListener("change", savePing);
   pingUrl.addEventListener("change", savePing);
-
-  reset.addEventListener("click", async () => {
-    try {
-      render(await invoke("settings_reset_hwid"));
-      appendLog("hwid regenerated");
-    } catch (error) {
-      appendLog(`settings error: ${error}`);
-    }
-  });
 }

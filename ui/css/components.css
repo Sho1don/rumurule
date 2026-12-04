@@ -58,7 +58,7 @@
   color: var(--md-error);
 }
 
-/* The Status tab prints the same state on its card, so the header chip would be a second copy of the same word. Other sections keep it. */
+/* Status prints the same state on its card, so the header chip would repeat it; other sections keep the chip. */
 body:has(#view-home[data-active="true"]) #state {
   opacity: 0;
   pointer-events: none;
@@ -109,21 +109,39 @@ body:has(#view-home[data-active="true"]) #state {
   cursor: help;
 }
 
-/* A section that folds away like a server group. */
+/* A section folds like a server group: the row eases to zero so the content slides instead of jumping. */
 .collapse {
   display: grid;
-  gap: 10px;
+  gap: 0;
   min-width: 0;
 }
 
 .collapse-body {
   display: grid;
-  gap: var(--gap);
+  grid-template-rows: 1fr;
   min-width: 0;
+  transition: grid-template-rows 320ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.collapse-inner {
+  display: grid;
+  gap: var(--gap);
+  min-height: 0;
+  overflow: hidden;
+  transition: opacity 200ms ease;
+}
+
+/* The gap lives on the first child so a collapsed row can clip it instead of keeping ten extra pixels. */
+.collapse-inner > :first-child {
+  margin-top: 10px;
 }
 
 .collapse[data-collapsed="true"] > .collapse-body {
-  display: none;
+  grid-template-rows: 0fr;
+}
+
+.collapse[data-collapsed="true"] .collapse-inner {
+  opacity: 0;
 }
 
 .collapse[data-collapsed="true"] .group-chevron {
@@ -148,6 +166,61 @@ body:has(#view-home[data-active="true"]) #state {
   font-size: 0.8rem;
   font-weight: 500;
   color: var(--md-on-surface-variant);
+}
+
+/* M3 popup field: the native control keeps the value, the button shows it and the list opens below. */
+.popup-select {
+  position: relative;
+  min-width: 0;
+}
+
+.popup-native {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.popup-trigger {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  min-height: var(--tap);
+  padding: clamp(10px, 1.4vw, 14px) clamp(12px, 1.8vw, 16px);
+  border: 1px solid var(--md-outline-variant);
+  border-radius: var(--radius-field);
+  background: var(--md-surface);
+  color: inherit;
+  font: inherit;
+  font-size: max(16px, 0.9rem);
+  text-align: left;
+}
+
+.popup-trigger:focus-visible {
+  outline: 2px solid var(--md-primary);
+  outline-offset: 1px;
+}
+
+.popup-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.popup-chevron {
+  flex: 0 0 auto;
+  width: 20px;
+  height: 20px;
+  color: var(--md-on-surface-variant);
+  transition: transform 220ms cubic-bezier(0.2, 1.2, 0.3, 1);
+}
+
+.popup-trigger[aria-expanded="true"] .popup-chevron {
+  transform: rotate(180deg);
 }
 
 .row {
@@ -203,7 +276,7 @@ textarea {
   line-height: 1.5;
 }
 
-/* The native dropdown arrow is a GTK widget and breaks the Material surface, so the chevron is drawn from two triangles in the text color. */
+/* The GTK dropdown arrow breaks the Material surface, so the chevron is drawn from two triangles. */
 select {
   appearance: none;
   padding-right: 44px;
@@ -247,7 +320,7 @@ button:disabled {
   cursor: default;
 }
 
-/* Keyboard focus: the same ring the section dock uses. `:focus-visible` keeps it away from mouse and touch users, so the flat Material surfaces stay clean, and the ring only shows up when it actually helps. */
+/* Focus ring: the same one the dock uses; `:focus-visible` keeps it off mouse and touch. */
 button:focus-visible,
 a:focus-visible,
 summary:focus-visible,
@@ -257,7 +330,7 @@ input[type="radio"]:focus-visible {
   outline-offset: 2px;
 }
 
-/* Once the page has seen a tap or a click, the ring would only mark whatever element happened to keep focus, such as the dock tab just pressed. */
+/* After a tap or click the ring would only mark whatever kept focus, such as the dock tab just pressed. */
 body:not(.keyboard) :focus-visible {
   outline: none;
 }
@@ -326,15 +399,15 @@ button.text.danger {
   padding: 8px 8px 8px clamp(12px, 1.8vw, 16px);
   border-radius: clamp(14px, 2vw, 18px);
   background: var(--md-surface);
-  /* A row is a pick-the-server target. */
+  
   cursor: pointer;
-  /* Rows live in a long list: keep each one's layout and paint independent so a window resize or a scroll does not reflow the whole list, and skip the offscreen rows entirely. */
+  /* Rows live in a long list: `contain` keeps layout and paint independent and `content-visibility` skips the offscreen ones. */
   contain: layout paint style;
   content-visibility: auto;
   contain-intrinsic-size: auto 56px;
 }
 
-/* The server the Connect button will use: a filled row plus a check, so the current pick is visible before anything connects. A live session draws on top of it with the stronger primary container and a "Live" badge. */
+/* The server Connect will use: filled row plus a check; a live session draws on top with the primary container and a "Live" badge. */
 .item[data-selected="true"] {
   background: var(--md-secondary-container);
   color: var(--md-on-secondary-container);
@@ -463,7 +536,7 @@ pre {
   word-break: break-word;
 }
 
-/* Settings: HWID switch and id. */
+/* About: the HWID switch and id. */
 
 .switch {
   display: flex;
@@ -615,6 +688,72 @@ body.mobile .tun-only {
   transform: scale(1);
 }
 
+/* Language switch: two M3 expressive segments with a sliding indicator. */
+.segmented {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  min-height: var(--tap);
+  padding: 3px;
+  border-radius: 999px;
+  background: var(--md-surface-container-high);
+}
+
+.segment-pill {
+  position: absolute;
+  top: 3px;
+  bottom: 3px;
+  left: 3px;
+  width: calc(50% - 3px);
+  border-radius: 999px;
+  background: var(--md-active-indicator);
+  pointer-events: none;
+  will-change: transform;
+}
+
+.segmented-3 {
+  grid-template-columns: repeat(3, 1fr);
+}
+
+.segmented-3 .segment-pill {
+  width: calc(100% / 3 - 3px);
+}
+
+.segment {
+  position: relative;
+  z-index: 1;
+  min-height: calc(var(--tap) - 6px);
+  padding: 0 14px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--md-on-surface-variant);
+  font: inherit;
+  font-size: 0.92rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: color 180ms ease, transform 140ms ease;
+}
+
+.segment[aria-checked="true"] {
+  color: var(--md-on-surface);
+}
+
+@media (hover: hover) {
+  .segment[aria-checked="false"]:hover {
+    background: var(--md-surface-container-highest);
+  }
+}
+
+.segment:active {
+  transform: scale(0.97);
+}
+
+.segment:focus-visible {
+  outline: 2px solid var(--md-primary);
+  outline-offset: 2px;
+}
+
 .ping-extra {
   display: grid;
   gap: var(--gap);
@@ -701,6 +840,22 @@ body.mobile .tun-only {
   min-width: 0;
 }
 
+.star-mark {
+  display: inline-grid;
+  place-items: center;
+  flex: 0 0 auto;
+  width: 13px;
+  height: 13px;
+  margin-right: 2px;
+  color: #f2b90c;
+  vertical-align: -1px;
+}
+
+.star-mark svg {
+  width: 13px;
+  height: 13px;
+}
+
 .pin-mark {
   display: grid;
   place-items: center;
@@ -713,6 +868,59 @@ body.mobile .tun-only {
 .pin-mark svg {
   width: 14px;
   height: 14px;
+}
+
+.group-text {
+  display: grid;
+  gap: 3px;
+  justify-items: start;
+  min-width: 0;
+}
+
+.group-usage {
+  display: grid;
+  gap: 3px;
+  justify-items: center;
+  width: min(240px, 64vw);
+  margin: 2px auto 0;
+}
+
+.group-usage-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+}
+
+.group-usage-value {
+  flex: 0 0 auto;
+  color: var(--md-on-surface-variant);
+  font-size: 0.68rem;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.1;
+  white-space: nowrap;
+}
+
+.group-usage-track {
+  flex: 1 1 auto;
+  height: 5px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--md-surface-container-highest);
+}
+
+.group-usage-note {
+  color: var(--md-on-surface-variant);
+  font-size: 0.65rem;
+  line-height: 1.1;
+}
+
+.group-usage-fill {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--md-primary);
+  transition: width 300ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
 .group-title {
@@ -751,6 +959,21 @@ body.mobile .tun-only {
     filter: none;
     background: var(--md-surface-container-high);
   }
+}
+
+.icon-only {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  min-width: 44px;
+  height: 44px;
+  padding: 0;
+  border-radius: 50%;
+}
+
+.icon-only svg {
+  width: 20px;
+  height: 20px;
 }
 
 .icon-button.danger {
@@ -840,7 +1063,61 @@ body.mobile .tun-only {
   color: var(--md-error);
 }
 
-/* Full-window progress while every server is probed; the list stays dimmed behind it, so the page does not jump when the marks arrive. */
+/* Choice popup for the mode fields: taller rows, a mark on the current value. */
+.menu-choices {
+  padding: 6px;
+  border-radius: 20px;
+}
+
+.menu-choices .menu-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 48px;
+  padding: 8px 14px;
+  border-radius: 14px;
+  font-size: 0.95rem;
+  text-align: left;
+}
+
+.menu-choices .menu-item[aria-selected="true"] {
+  background: var(--md-secondary-container);
+  color: var(--md-on-secondary-container);
+}
+
+.menu-check {
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  width: 22px;
+  height: 22px;
+}
+
+.menu-check svg {
+  width: 20px;
+  height: 20px;
+}
+
+.menu-choices:not([hidden]) {
+  transform-origin: top center;
+  animation: menu-pop 240ms cubic-bezier(0.2, 1.25, 0.35, 1);
+}
+
+@keyframes menu-pop {
+  from {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.94);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .menu-choices:not([hidden]) {
+    animation: none;
+  }
+}
+
+/* Full-window progress while every server is probed; the dimmed list stays put so the page does not jump. */
 .check-overlay {
   position: fixed;
   inset: 0;
@@ -865,7 +1142,7 @@ body.mobile .tun-only {
   box-shadow: 0 18px 48px rgb(0 0 0 / 45%);
 }
 
-/* Contained loading indicator: the 38dp shape turns inside a 48dp tonal circle, the M3 default container for this component. */
+/* 38dp shape in a 48dp tonal circle, the M3 default for this component. */
 .check-spinner {
   display: grid;
   place-items: center;
@@ -935,6 +1212,13 @@ body.mobile .tun-only {
 .dialog h2 {
   margin: 0;
   font-size: 1rem;
+}
+
+.dialog p {
+  margin: 0;
+  color: var(--md-on-surface-variant);
+  font-size: 0.88rem;
+  line-height: 1.5;
 }
 
 .dialog-actions {
@@ -1059,9 +1343,7 @@ body.mobile .tun-only {
   justify-content: flex-end;
 }
 
-
-/* The card sits just above the dock on every screen size, the same place the desktop build puts it; the tall phone screen simply leaves the space above it empty. */
-
+/* The card sits just above the dock on every screen size; a tall phone just leaves more space above. */
 
 /* Connection tab: state, session timer and the single Connect button. */
 .home-body {
@@ -1077,7 +1359,7 @@ body.mobile .tun-only {
   font-weight: 500;
 }
 
-/* A failed attempt explains itself as an M3 error container: icon, a short title and the reason, plus a dismiss action. It stays until the next try. */
+/* M3 error container: icon, short title, reason and a dismiss action; it stays until the next try. */
 .home-error {
   display: flex;
   gap: 12px;
@@ -1136,7 +1418,7 @@ body.mobile .tun-only {
   }
 }
 
-/* Wavy linear progress, M3 Expressive anatomy: a 4dp track, a 3dp wavy indicator with a 40dp (determinate) or 20dp (indeterminate) wavelength, a 4dp gap before the track and a 4dp stop dot; ui/js/wave.js draws the path and its dashes, so both ends stay rounded. */
+/* M3 Expressive wave: 4dp track, 3dp wave, 40dp determinate / 20dp indeterminate wavelength, 4dp gap and stop dot; wave.js draws the path. */
 .home-wave {
   position: relative;
   width: min(320px, 82%);
@@ -1144,7 +1426,7 @@ body.mobile .tun-only {
   color: var(--md-primary);
 }
 
-/* Wide windows: a linear indicator belongs on the edge of its container, so it spans the whole card instead of sitting in a small island. */
+/* Wide windows: a linear indicator belongs on the edge of its container, so it spans the card. */
 @media (min-width: 561px) {
   .home-wave {
     width: 100%;
@@ -1178,7 +1460,7 @@ body.mobile .tun-only {
   stroke-linejoin: round;
 }
 
-/* Live drift: the path runs one wavelength past the box and slides by exactly that period, so the loop has no seam and no JS runs per frame. */
+/* Drift: the path runs one wavelength past the box and slides by exactly that period, so the loop has no seam and no JS runs per frame. */
 @keyframes wave-drift {
   to {
     transform: translateX(-40px);
@@ -1214,7 +1496,7 @@ body.mobile .tun-only {
   transform: scale(1);
 }
 
-/* Progress is information, not decoration: the indicator keeps moving with reduced motion and on a slow compositor, and only the decorative transitions are dropped. */
+/* Progress is information: it keeps moving under reduced motion and on a slow compositor; only decorative transitions are dropped. */
 @media (prefers-reduced-motion: reduce) {
   .wave-track,
   .wave-stop {
@@ -1235,7 +1517,6 @@ html[data-motion="reduced"] .home-wave[data-live="true"] .wave-path path {
   animation: none;
 }
 
-
 .home-uptime {
   font-size: clamp(2rem, 8vw, 2.8rem);
   font-variant-numeric: tabular-nums;
@@ -1248,7 +1529,7 @@ html[data-motion="reduced"] .home-wave[data-live="true"] .wave-path path {
   font-size: 1.05rem;
 }
 
-/* Boot overlay: covers the window until the first status round trip ends, so the page never flashes a half-built state. */
+/* Boot overlay: covers the window until the first status round trip, so a half-built page never flashes. */
 .boot {
   position: fixed;
   inset: 0;
@@ -1326,4 +1607,463 @@ html[data-motion="reduced"] .home-wave[data-live="true"] .wave-path path {
     width: 100%;
     animation: none;
   }
+}
+
+/* A settings row that opens a sub-page instead of toggling something. */
+.apps-row {
+  display: none;
+}
+
+body.mobile .apps-row {
+  display: block;
+}
+
+.nav-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: var(--tap);
+  padding: 6px 0;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.nav-row .item-main {
+  display: grid;
+  flex: 1 1 auto;
+  gap: 2px;
+  min-width: 0;
+}
+
+.nav-row .muted {
+  font-size: 0.8rem;
+}
+
+.nav-chevron {
+  flex: 0 0 auto;
+  width: 20px;
+  height: 20px;
+  color: var(--md-on-surface-variant);
+}
+
+.nav-row:active {
+  opacity: 0.65;
+}
+
+/* Full-height page that slides over the app; the header and back button stay put while the body scrolls. */
+.subpage-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 69;
+  background: rgb(0 0 0 / 45%);
+  opacity: 0;
+  transition: opacity 300ms ease;
+}
+
+.subpage-scrim.open {
+  opacity: 1;
+}
+
+.subpage {
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--md-surface);
+  box-shadow: -24px 0 64px rgb(0 0 0 / 30%);
+  transform: translateX(100%);
+  transition: transform 360ms cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform;
+}
+
+.subpage[hidden] {
+  display: none;
+}
+
+.subpage.open {
+  transform: translateX(0);
+}
+
+.subpage-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: max(14px, env(safe-area-inset-top)) 16px 10px 12px;
+}
+
+.subpage-back {
+  width: 44px;
+  height: 44px;
+}
+
+.subpage-back svg {
+  width: 22px;
+  height: 22px;
+}
+
+.subpage-bar h2 {
+  margin: 0;
+  font-size: 1.25rem;
+  font-weight: 600;
+}
+
+.subpage-body {
+  flex: 1 1 auto;
+  overflow-y: auto;
+  padding: 4px 16px calc(24px + env(safe-area-inset-bottom));
+}
+
+.subpage-content {
+  display: grid;
+  gap: 16px;
+  opacity: 0;
+  transform: translateY(8px);
+  transition:
+    opacity 260ms ease 60ms,
+    transform 320ms cubic-bezier(0.2, 1.1, 0.3, 1) 60ms;
+}
+
+.subpage.open .subpage-content {
+  opacity: 1;
+  transform: none;
+}
+
+.subpage-text {
+  margin: 0;
+  color: var(--md-on-surface-variant);
+  font-size: 0.92rem;
+  line-height: 1.5;
+}
+
+.subpage-note {
+  margin: 0;
+  font-size: 0.8rem;
+}
+
+.subpage-done {
+  width: 100%;
+}
+
+.app-choices {
+  display: grid;
+  gap: 2px;
+  padding: 6px;
+  border-radius: 20px;
+  background: var(--md-surface-container);
+}
+
+.app-choice {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 10px;
+  border-radius: 14px;
+  cursor: pointer;
+}
+
+@media (hover: hover) {
+  .app-choice:hover {
+    background: var(--md-surface-container-high);
+  }
+}
+
+.app-tile {
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  width: 40px;
+  height: 40px;
+  border-radius: 13px;
+  color: #fff;
+  font-weight: 600;
+}
+
+.app-name {
+  display: grid;
+  flex: 1 1 auto;
+  gap: 1px;
+  min-width: 0;
+}
+
+.app-label {
+  overflow: hidden;
+  font-size: 0.95rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.app-package {
+  overflow: hidden;
+  color: var(--md-on-surface-variant);
+  font-size: 0.72rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.app-icon {
+  flex: 0 0 auto;
+  width: 40px;
+  height: 40px;
+  border-radius: 13px;
+  object-fit: cover;
+}
+
+.app-choice .app-check {
+  appearance: none;
+  flex: 0 0 auto;
+  position: relative;
+  width: 22px;
+  height: 22px;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  border: 2px solid var(--md-outline);
+  border-radius: 7px;
+  background: transparent;
+  transition:
+    background-color 140ms ease,
+    border-color 140ms ease;
+}
+
+.app-choice .app-check:checked {
+  border-color: var(--md-primary);
+  background: var(--md-primary);
+}
+
+/* Touch leaves focus on the box; the global focus ring would draw a second
+   outline around the checked square. */
+.app-choice .app-check:focus {
+  outline: none;
+}
+
+.app-choice .app-check:checked::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 6px;
+  width: 5px;
+  height: 10px;
+  border: solid var(--md-on-primary);
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .subpage,
+  .subpage-scrim,
+  .subpage-content {
+    transition: none;
+  }
+}
+
+/* Per-app filter: a tonal mode card, the segmented control from the language switch, then a searchable list. */
+.apps-mode-card {
+  display: grid;
+  gap: 12px;
+  padding: 12px;
+  border-radius: 24px;
+  background: var(--md-surface-container);
+}
+
+.apps-mode-desc {
+  margin: 0 4px;
+  color: var(--md-on-surface-variant);
+  font-size: 0.9rem;
+  line-height: 1.45;
+}
+
+.apps-search {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 48px;
+  padding: 0 16px;
+  border-radius: 999px;
+  background: var(--md-surface-container-high);
+}
+
+.apps-search svg {
+  flex: 0 0 auto;
+  width: 20px;
+  height: 20px;
+  color: var(--md-on-surface-variant);
+}
+
+.apps-search input {
+  width: 100%;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  font-size: 0.95rem;
+}
+
+.apps-search input:focus {
+  outline: none;
+}
+
+.app-list-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 0.8rem;
+}
+
+.app-choice[data-selected="true"] {
+  background: var(--md-secondary-container);
+}
+
+.app-choice[data-selected="true"] .app-label {
+  color: var(--md-on-secondary-container);
+}
+
+.app-choice[hidden] {
+  display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .segment-pill {
+    animation: none;
+  }
+}}
+
+/* Provider block above the server list: text, call to action and announcement. */
+.subs-notice-wrap {
+  display: grid;
+  gap: 8px;
+}
+
+.subs-notice {
+  display: grid;
+  gap: 12px;
+  padding: 14px;
+  border-radius: 20px;
+  background: var(--md-surface-container-high);
+  text-align: center;
+}
+
+.subs-notice-text {
+  margin: 0;
+  font-size: 0.95rem;
+  font-weight: 600;
+  line-height: 1.35;
+  white-space: pre-line;
+}
+
+.subs-notice-button {
+  width: 100%;
+  min-height: 44px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--md-primary);
+  color: var(--md-on-primary);
+  font: inherit;
+  font-size: 0.95rem;
+  font-weight: 600;
+}
+
+.subs-notice[data-color="green"] .subs-notice-button {
+  background: #2e9e5b;
+  color: #ffffff;
+}
+
+.subs-notice[data-color="red"] .subs-notice-button {
+  background: var(--md-error);
+  color: var(--md-on-primary);
+}
+
+.subs-announce {
+  margin: 0 4px;
+  color: var(--md-on-surface-variant);
+  font-size: 0.8rem;
+  line-height: 1.45;
+  text-align: center;
+  white-space: pre-line;
+}
+
+/* About: the app identity, versions and device details. */
+.about-head {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.about-icon {
+  width: 56px;
+  height: 56px;
+  border-radius: 16px;
+}
+
+.about-name-block {
+  display: grid;
+  gap: 2px;
+}
+
+.about-name {
+  font-size: 1.25rem;
+  font-weight: 600;
+}
+
+.about-version {
+  color: var(--md-on-surface-variant);
+  font-size: 0.85rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.about-list {
+  display: grid;
+  padding: 4px 14px;
+  border-radius: 20px;
+  background: var(--md-surface-container);
+}
+
+.about-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--md-outline-variant);
+  font-size: 0.9rem;
+}
+
+.about-row:last-child {
+  border-bottom: 0;
+}
+
+.about-label {
+  flex: 0 0 auto;
+  color: var(--md-on-surface-variant);
+}
+
+.about-value {
+  overflow-wrap: anywhere;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.about-hwid {
+  display: grid;
+  gap: 10px;
+  padding: 12px 14px 14px;
+  border-radius: 20px;
+  background: var(--md-surface-container);
+}
+
+.about-github {
+  width: 100%;
+}
+
+.about-license {
+  margin: 0;
+  text-align: center;
+  font-size: 0.75rem;
 }

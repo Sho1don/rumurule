@@ -65,6 +65,20 @@ combined works, but the simplest and safest route is to keep Mieru as a
 Reimplementing a protocol from its specification is fine; copying GPL code
 without following its terms is not.
 
+## CLI
+
+- **Headless client.** A `rumurule` subcommand or a separate `rumurule-cli` binary that connects
+  from a link or a saved profile without GTK or WebKit, reusing `rumurule-core`, the same config
+  generation, split rules and Xray lifecycle as the window.
+- Commands: `connect <profile|link>`, `disconnect`, `status`, `logs`, `list`, `import <link|subscription>`.
+- Shares `~/.config/slop.rumurule` with the GUI, so a server picked in the window is available in the
+  terminal and the other way round; a `--config` flag covers separate setups.
+- Proxy mode runs as the user and is enough on servers and in containers; TUN still needs the
+  privileged helper.
+- Output is human-readable by default and `--json` for scripts and systemd units.
+- The point is weight: no web view means tens of MiB instead of hundreds and a startup in
+  milliseconds, while the protocol and config work is already done.
+
 ## Licensing
 
 - Project relicensed from MIT to AGPL-3.0-only on 2026-11-10. Previously

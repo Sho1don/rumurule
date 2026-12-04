@@ -1,5 +1,3 @@
-//! Local proxy endpoints and the settings desktop environments expect.
-
 /// Hosts and networks that must bypass the proxy.
 pub const NO_PROXY: &str =
     "localhost,127.0.0.1,::1,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16";
@@ -17,10 +15,7 @@ impl Endpoints {
     }
 }
 
-/// Keys KDE reads from `kioslaverc` under `[Proxy Settings]`.
-///
-/// KDE stores the HTTP family as `scheme://host port` (a space before the
-/// port) while SOCKS keeps the usual `scheme://host:port` form.
+/// Keys KDE reads from `kioslaverc`; it writes HTTP as `scheme://host port` (space, not colon) and SOCKS as `scheme://host:port`.
 pub fn kde_settings(endpoints: Endpoints) -> [(&'static str, String); 7] {
     [
         ("ProxyType", "1".to_string()),

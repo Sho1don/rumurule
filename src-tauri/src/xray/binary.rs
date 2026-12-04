@@ -4,11 +4,13 @@ use std::path::{Path, PathBuf};
 
 use tauri::{AppHandle, Manager};
 
+#[cfg(target_os = "android")]
+pub use android::prepare;
+
 /// Where a packaged install keeps the core, next to the helper.
 const SYSTEM_XRAY: &str = "/usr/lib/rumurule/xray";
 
-/// Resolution order: `RUMURULE_XRAY`, the copy `fetch-xray.sh` installed for
-/// this user, the package copy, then `xray` from `PATH`.
+/// Resolution order: `RUMURULE_XRAY`, the copy `fetch-xray.sh` installed, the package copy, then `xray` from `PATH`.
 pub(super) fn find_binary(app: &AppHandle) -> Result<PathBuf, String> {
     if let Some(path) = std::env::var_os("RUMURULE_XRAY") {
         let path = PathBuf::from(path);
@@ -38,12 +40,76 @@ pub(super) fn find_binary(app: &AppHandle) -> Result<PathBuf, String> {
     })
 }
 
-/// Point the core at its geo data when the files sit next to it.
-///
-/// Xray reads `geosite.dat` and `geoip.dat` from the asset directory, which
-/// defaults to the executable's own directory. A distro `xray` keeps them
-/// elsewhere and sets the variable itself, so the override only appears when
-/// the files are really there.
+/// Android packs the core as `libxray.so` because only the native library directory may be executed; the geo data rides along as two more libraries and is copied to a plain directory.
+#[cfg(target_os = "android")]
+mod android {
+    use std::{fs, path::{Path, PathBuf}};
+
+    use tauri::Manager;
+
+    /// The directory Android unpacked the native libraries into.
+    pub fn native_lib_dir() -> Option<PathBuf> {
+        let maps = fs::read_to_string("/proc/self/maps").ok()?;
+        for line in maps.lines() {
+            let Some(path) = line.split_whitespace().last() else {
+                continue;
+            };
+            if !path.ends_with(".so") {
+                continue;
+            }
+            let Some(dir) = PathBuf::from(path).parent().map(Path::to_path_buf) else {
+                continue;
+            };
+            if dir.join("libxray.so").is_file() {
+                return Some(dir);
+            }
+        }
+        None
+    }
+
+    /// Copy the geo data out of the package once and export the two paths the core reads.
+    pub fn prepare(app: &tauri::AppHandle) {
+        let Some(lib) = native_lib_dir() else {
+            eprintln!("[android] native library directory not found");
+            return;
+        };
+        let binary = lib.join("libxray.so");
+
+        let assets = app
+            .path()
+            .app_local_data_dir()
+            .map(|dir| dir.join("xray"))
+            .ok();
+        if let Some(assets) = &assets {
+            if fs::create_dir_all(assets).is_ok() {
+                for (source, target) in [
+                    ("libgeosite.so", "geosite.dat"),
+                    ("libgeoip.so", "geoip.dat"),
+                ] {
+                    let target = assets.join(target);
+                    if target.is_file() {
+                        continue;
+                    }
+                    if let Err(error) = fs::copy(lib.join(source), &target) {
+                        eprintln!("[android] {source}: {error}");
+                    }
+                }
+            }
+        }
+
+        // SAFETY: called once at startup, before any thread reads the environment.
+        unsafe {
+            if binary.is_file() {
+                std::env::set_var("RUMURULE_XRAY", &binary);
+            }
+            if let Some(assets) = assets.as_ref().filter(|dir| dir.join("geosite.dat").is_file()) {
+                std::env::set_var("XRAY_LOCATION_ASSET", assets);
+            }
+        }
+    }
+}
+
+/// Point the core at its geo data when it sits next to the binary: Xray defaults to its own directory, and a distro build keeps the files elsewhere.
 pub(crate) fn apply_asset_dir(command: &mut std::process::Command, binary: &Path) {
     let Some(dir) = binary.parent() else {
         return;

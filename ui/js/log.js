@@ -1,7 +1,5 @@
-// Xray log panel.
-
 const logBox = document.querySelector("#log");
-// Old lines are dropped once the buffer is full, so a long session cannot grow the text without bound.
+// Xray writes a line per request; 500 keeps the DOM small and the tail readable.
 const MAX_LINES = 500;
 
 const lines = [];
@@ -14,7 +12,7 @@ function flush() {
   if (atBottom) logBox.scrollTop = logBox.scrollHeight;
 }
 
-/** Append a line and repaint once per frame, so a burst of Xray output does not re-lay out the panel line by line. */
+// One repaint per frame: a burst of lines would otherwise force a layout per line.
 export function appendLog(line) {
   lines.push(line);
   if (lines.length > MAX_LINES) lines.splice(0, lines.length - MAX_LINES);

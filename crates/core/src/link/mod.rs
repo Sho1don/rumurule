@@ -26,8 +26,7 @@ pub enum Error {
 
 pub type Result<T> = std::result::Result<T, Error>;
 
-/// Parse a share link (`vless://`, `vmess://`, `trojan://`, `ss://`,
-/// `hysteria2://`).
+/// Parse a `vless://`, `vmess://`, `trojan://`, `ss://` or `hysteria2://` link.
 pub fn parse_link(raw: &str) -> Result<Profile> {
     let raw = raw.trim();
     let (scheme, rest) = raw
@@ -107,19 +106,14 @@ pub(crate) fn network_from(value: Option<String>) -> Network {
     Network::parse(value.as_deref().unwrap_or("tcp"))
 }
 
-/// WebSocket early data size. Panels write it as `ed=2048`; anything that is not
-/// a positive number is dropped rather than turned into a broken config.
+/// WebSocket early data (`ed=2048`); anything that is not a positive number is dropped instead of breaking the config.
 pub(crate) fn early_data(value: Option<String>) -> Option<u32> {
     value
         .and_then(|raw| raw.trim().parse::<u32>().ok())
         .filter(|size| *size > 0)
 }
 
-/// `xhttpSettings.extra` taken from a share link.
-///
-/// Panels either hand over the whole object as `extra=<json>` or spread its
-/// fields across the query string. Both spellings end up in one object; the
-/// JSON wins where they collide.
+/// `xhttpSettings.extra`: panels either send `extra=<json>` or spread the fields over the query, both land in one object and JSON wins on a collision.
 pub(crate) fn xhttp_extra(
     raw: Option<String>,
     padding: Option<String>,

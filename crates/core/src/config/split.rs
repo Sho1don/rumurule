@@ -1,10 +1,4 @@
-//! Split tunneling: rules that keep chosen destinations out of the tunnel, or
-//! inside it.
-//!
-//! The list is plain text, one entry per line, and every entry is either a
-//! domain, an IP address or a CIDR subnet. Xray treats `domain` and `ip` as
-//! separate matchers that are ANDed inside one rule, so the two groups always
-//! become two rules.
+//! Split tunneling: every entry is a domain, an IP or a CIDR, and Xray ANDs domain and ip inside one rule, so the two groups become two rules.
 
 use std::net::IpAddr;
 
@@ -55,9 +49,7 @@ pub fn apply(config: &mut Value, split: &SplitTunnel) {
         .cloned()
         .unwrap_or_default();
     rules.extend(existing);
-    // "Only" needs the inverse: whatever the list did not match leaves through
-    // the physical link. It goes after every other rule, otherwise a
-    // subscription rule could still pull traffic into the tunnel.
+    // "Only" needs the inverse last: whatever the list did not match leaves through the physical link, and a later rule would pull it back.
     if split.mode == SplitMode::Only {
         rules.push(json!({
             "type": "field",
@@ -71,8 +63,7 @@ pub fn apply(config: &mut Value, split: &SplitTunnel) {
     config["routing"]["rules"] = Value::Array(rules);
 }
 
-/// The outbound that skips the tunnel: `direct` in our own configs, or whatever
-/// a ready-made subscription config calls its freedom outbound (`DIRECT`).
+/// The outbound that skips the tunnel: `direct` in our configs, whatever a subscription calls its freedom outbound (`DIRECT`) in theirs.
 fn direct_tag(config: &Value) -> String {
     let Some(outbounds) = config["outbounds"].as_array() else {
         return "direct".into();
@@ -92,8 +83,7 @@ fn direct_tag(config: &Value) -> String {
         .to_string()
 }
 
-/// The outbound that carries tunneled traffic: `proxy` in our own configs, or
-/// the first real outbound of a ready-made subscription config.
+/// The outbound that carries tunneled traffic: `proxy` in our configs, the first real outbound of a subscription config in theirs.
 fn proxy_tag(config: &Value) -> String {
     let Some(outbounds) = config["outbounds"].as_array() else {
         return "proxy".into();
@@ -119,16 +109,14 @@ enum Target {
     Address(String),
 }
 
-/// One list entry to a matcher. Anything that is not a domain, an address or a
-/// subnet is dropped instead of failing the whole configuration.
+/// One list entry to a matcher; anything that is not a domain, address or subnet is dropped instead of failing the config.
 fn classify(raw: &str) -> Option<Target> {
     let entry = raw.trim();
     if entry.is_empty() {
         return None;
     }
     let lower = entry.to_ascii_lowercase();
-    // Geo lists read `geosite.dat` and `geoip.dat` from the core's asset
-    // directory; the package installs both next to the binary.
+    // Geo lists read `geosite.dat` and `geoip.dat` from the asset directory; the package installs both next to the binary.
     if lower.starts_with("geosite:") {
         return Some(Target::Domain(entry.to_string()));
     }

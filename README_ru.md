@@ -8,18 +8,18 @@
 
 ## Установка
 
-Скачайте `rumurule-0.9.4-1-x86_64.pkg.tar.zst` из
-[pre-release 0.9.4](https://github.com/Sho1don/rumurule/releases/tag/v0.9.4)
-и установите:
+Скачайте пакет для своего дистрибутива из [релизов](https://github.com/Sho1don/rumurule/releases/latest).
+
+Arch и производные:
 
 ```sh
-sudo pacman -U rumurule-0.9.4-1-x86_64.pkg.tar.zst
+sudo pacman -U rumurule-<version>-1-x86_64.pkg.tar.zst
 ```
 
-В Debian 12+, Ubuntu 23.10+ и производных возьмите из того же релиза
-`rumurule_0.9.4-1_amd64.deb` и выполните
+Debian 12+, Ubuntu 23.10+ и производные:
+
 ```sh
-sudo apt install ./rumurule_0.9.4-1_amd64.deb
+sudo apt install ./rumurule_<version>-1_amd64.deb
 ```
 
 Пакет ставит интерфейс, helper, polkit-действие и закреплённое ядро Xray в `/usr`.

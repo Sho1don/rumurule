@@ -1,5 +1,3 @@
-//! Transport and security settings.
-
 use serde_json::{json, Map, Value};
 
 use crate::model::{Network, Profile, Security};
@@ -15,9 +13,7 @@ pub(super) fn settings(profile: &Profile) -> Value {
         .unwrap_or_else(|| profile.server_name());
 
     match profile.network {
-        // `headerType=http` is old but still handed out by some panels: the
-        // stream is framed as an HTTP/1.1 request, which hides it from a
-        // protocol sniffer that only trusts TLS.
+        // `headerType=http` is old but some panels still hand it out: the stream is framed as an HTTP/1.1 request, which hides it from a sniffer that only trusts TLS.
         Network::Tcp => {
             if profile.header_type.as_deref() == Some("http") {
                 stream.insert(
@@ -38,8 +34,7 @@ pub(super) fn settings(profile: &Profile) -> Value {
             let mut ws = Map::new();
             ws.insert("path".into(), json!(path));
             ws.insert("headers".into(), json!({ "Host": host }));
-            // Early data lets the first frames leave with the handshake, so the
-            // connection looks like one short burst instead of a quiet open.
+            // Early data lets the first frames leave with the handshake, so the connection looks like one short burst.
             if let Some(size) = profile.early_data {
                 ws.insert("maxEarlyData".into(), json!(size));
                 ws.insert(
@@ -77,8 +72,7 @@ pub(super) fn settings(profile: &Profile) -> Value {
             let mut xhttp = Map::new();
             xhttp.insert("path".into(), json!(path));
             xhttp.insert("host".into(), json!(host));
-            // Only the modes the bundled core understands; anything else falls
-            // back to the auto-negotiating default instead of failing to start.
+            // Only modes the bundled core understands; anything else falls back to the default instead of failing to start.
             let mode = profile
                 .mode
                 .as_deref()
@@ -90,8 +84,7 @@ pub(super) fn settings(profile: &Profile) -> Value {
             }
             stream.insert("xhttpSettings".into(), Value::Object(xhttp));
         }
-        // HTTPUpgrade is a bare HTTP/1.1 upgrade: to a middlebox it is ordinary
-        // web traffic, and it survives CDNs that drop WebSocket.
+        // HTTPUpgrade is a bare HTTP/1.1 upgrade: ordinary web traffic to a middlebox, and it survives CDNs that drop WebSocket.
         Network::HttpUpgrade => {
             stream.insert(
                 "httpupgradeSettings".into(),
@@ -108,8 +101,7 @@ pub(super) fn settings(profile: &Profile) -> Value {
             if !profile.alpn.is_empty() {
                 tls.insert("alpn".into(), json!(profile.alpn));
             }
-            // An empty fingerprint leaves Go's own TLS client hello, which
-            // stands out next to a browser. Chrome is the safest default.
+            // An empty fingerprint leaves Go's own client hello, which stands out next to a browser; Chrome is the safest default.
             let fp = profile
                 .fingerprint
                 .as_deref()

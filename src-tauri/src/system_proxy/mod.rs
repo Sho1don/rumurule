@@ -1,5 +1,4 @@
-//! System proxy: point desktop apps at the local Xray ports and put the
-//! previous settings back when the tunnel stops.
+//! System proxy: point desktop apps at the local Xray ports, and put the previous settings back when the tunnel stops.
 
 mod gnome;
 mod kde;

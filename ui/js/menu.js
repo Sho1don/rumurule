@@ -8,10 +8,22 @@ const modalInput = document.querySelector("#modal-input");
 const modalCancel = document.querySelector("#modal-cancel");
 
 let fine = false;
+let menuOnClose = null;
 
-function closeMenu() {
+const CHECK = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor"
+  stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+  <path d="M4.5 12.5 9.5 17.5 19.5 6.5"></path>
+</svg>`;
+
+export function closeMenu() {
+  const onClose = menuOnClose;
+  menuOnClose = null;
   menuRoot.hidden = true;
   menuRoot.textContent = "";
+  menuRoot.className = "menu";
+  menuRoot.setAttribute("role", "menu");
+  menuRoot.style.minWidth = "";
+  if (onClose) onClose();
 }
 
 function placeMenu(anchor) {
@@ -27,15 +39,31 @@ function placeMenu(anchor) {
   menuRoot.style.top = `${top}px`;
 }
 
-/** Show a menu next to `anchor`; `onPick` receives the chosen action. */
-export function openMenu(anchor, items, onPick) {
+// `checked` turns the menu into the picker behind the M3 popup fields.
+export function openMenu(anchor, items, onPick, { onClose = null, choices = false } = {}) {
+  const isChoice = choices || items.some((item) => "checked" in item);
   menuRoot.textContent = "";
+  menuRoot.className = isChoice ? "menu menu-choices" : "menu";
+  menuRoot.setAttribute("role", isChoice ? "listbox" : "menu");
+  menuOnClose = onClose;
+
   for (const item of items) {
     const button = document.createElement("button");
     button.type = "button";
     button.className = item.danger ? "menu-item danger" : "menu-item";
-    button.setAttribute("role", "menuitem");
-    button.textContent = item.label;
+    if (isChoice) {
+      button.setAttribute("role", "option");
+      button.setAttribute("aria-selected", String(item.checked === true));
+    } else {
+      button.setAttribute("role", "menuitem");
+    }
+    button.append(Object.assign(document.createElement("span"), { textContent: item.label }));
+    if (isChoice) {
+      const mark = document.createElement("span");
+      mark.className = "menu-check";
+      if (item.checked) mark.innerHTML = CHECK;
+      button.append(mark);
+    }
     button.addEventListener("click", () => {
       closeMenu();
       onPick(item.action);
@@ -43,11 +71,15 @@ export function openMenu(anchor, items, onPick) {
     menuRoot.append(button);
   }
 
+  if (isChoice) {
+    // The popup lines up with its field instead of shrinking to its longest option.
+    menuRoot.style.minWidth = `${anchor.getBoundingClientRect().width}px`;
+  }
   menuRoot.hidden = false;
   placeMenu(anchor);
 }
 
-/** Ask for a single line of text; resolves to `null` when cancelled. */
+// Trimmed text, or null on cancel.
 export function askName({ title, label, value }) {
   modalTitle.textContent = title;
   document.querySelector("#modal-label").textContent = label;
@@ -85,7 +117,11 @@ modal.addEventListener("click", (event) => {
 window.addEventListener(
   "pointerdown",
   (event) => {
-    if (!menuRoot.hidden && !menuRoot.contains(event.target)) closeMenu();
+    if (!menuRoot.hidden && !menuRoot.contains(event.target)) {
+      // A popup field toggles its own list; closing here would reopen it on click.
+      if (event.target.closest?.(".popup-trigger")) return;
+      closeMenu();
+    }
   },
   true,
 );

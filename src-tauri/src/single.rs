@@ -1,10 +1,4 @@
-//! One process per desktop session.
-//!
-//! A second launch used to start a whole second copy: another Xray, another
-//! tray icon and another pair of listening ports. Nothing stopped it, so a
-//! user could stack copies until the ports ran out. The running copy now owns
-//! a socket in the runtime directory; a later launch asks it to come forward
-//! and exits before touching the network or the tray.
+//! One process per desktop session: the running copy owns a socket, and a later launch asks it to come forward instead of starting another Xray and tray icon.
 
 #[cfg(unix)]
 mod platform {
@@ -22,13 +16,11 @@ mod platform {
         Owner(UnixListener),
         /// A copy is already up and has been asked to show its window.
         AlreadyRunning,
-        /// The socket could not be created. The app still starts: a rare
-        /// extra copy is a smaller problem than refusing to run at all.
+        /// The socket could not be created; the app still starts, since a rare extra copy beats refusing to run.
         Unavailable,
     }
 
-    /// Where the running copy listens. The runtime directory is per user and
-    /// is cleared at logout, so the socket never outlives the session.
+    /// Where the running copy listens; the runtime directory is per user and cleared at logout, so the socket never outlives the session.
     fn socket_path() -> PathBuf {
         let base = std::env::var_os("XDG_RUNTIME_DIR")
             .map(PathBuf::from)
@@ -80,12 +72,10 @@ mod platform {
 
     /// Shows the window for a second launch.
     pub fn bring_forward(app: &AppHandle) {
-        // Window creation belongs to the event loop thread; this runs on the
-        // socket thread, so the work is handed over rather than done here.
+        // Window creation belongs to the event loop thread and this runs on the socket thread, so the work is handed over.
         let handle = app.clone();
         let _ = app.run_on_main_thread(move || {
-            // A copy started while this one is still on its splash has
-            // nothing to show yet; the splash lifts in a moment anyway.
+            // A copy started while this one is still on its splash has nothing to show yet; the splash lifts in a moment.
             if handle.state::<crate::splash::Splash>().is_up() {
                 return;
             }

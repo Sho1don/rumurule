@@ -1,7 +1,4 @@
-// Material 3 wavy linear progress, built on the AndroidX LinearProgressIndicator tokens.
-// The box is 4dp high with a 3dp wave amplitude, a 40dp wavelength for the determinate phases, 20dp for the indeterminate sweep, a 4dp gap before the track and a 4dp stop dot.
-// Every phase draws the same sine path and only its amplitude and dash pattern move, so a phase change morphs the wave instead of swapping its shape.
-// Strokes and dash markers keep the ends rounded, so the active part never looks chopped off.
+// M3 wavy linear progress on the AndroidX tokens: 4dp box, 3dp amplitude, 40dp/20dp wavelength, 4dp gap and stop dot; every phase draws the same sine and only the dash moves, so a phase change morphs the wave.
 
 const HEIGHT = 16;
 const STROKE = 4;
@@ -20,7 +17,7 @@ const SETTLE_MS = 420;
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 const smooth = (t) => t * t * (3 - 2 * t);
 
-/** One full sine wave across the box, optionally running `extend` units past the right edge so a CSS drift can slide it without showing a seam. */
+// One sine across the box; `extend` runs it past the right edge so the CSS drift has no seam to show.
 function wavePath(width, amplitude, wavelength, offset = 0, extend = 0) {
   const middle = HEIGHT / 2;
   const start = STROKE / 2;
@@ -36,14 +33,14 @@ function wavePath(width, amplitude, wavelength, offset = 0, extend = 0) {
   return `${d} L${end.toFixed(2)} ${at(end).toFixed(2)}`;
 }
 
-/** Full amplitude between 10% and 90%, fading out towards both ends. */
+// Full amplitude between 10% and 90%, ramping at both ends.
 function amplitudeAt(progress) {
   if (progress <= RAMP_START) return clamp(progress / RAMP_START, 0, 1);
   if (progress >= RAMP_END) return clamp((1 - progress) / (1 - RAMP_END), 0, 1);
   return 1;
 }
 
-/** Drives one indicator; `set` receives a phase ("connecting", "determinate", "connected", "idle") and, for the determinate phase, a 0..1 value. */
+// `set` takes "connecting", "determinate", "connected" or "idle"; determinate also gets a 0..1 value.
 export function createWave(root) {
   const svg = root.querySelector(".wave-path");
   const path = svg.querySelector("path");
@@ -66,7 +63,6 @@ export function createWave(root) {
   let settleStart = 0;
   let settleAmplitudeFrom = 0;
   let settleProgressFrom = 0;
-  // The determinate wavelength eases in from the indeterminate one.
   let wavelengthMorphAt = 0;
   // A live session hands the drift to CSS once the settle has finished.
   let live = false;
@@ -77,7 +73,7 @@ export function createWave(root) {
     if (phase === "connected") {
       if (live) return;
 
-      // Settle in place: the dash keeps growing from the reported progress and the frozen amplitude rises back to full before the CSS drift takes over.
+      // Settle in place: the dash grows from the reported progress and the frozen amplitude rises before the CSS drift takes over.
       const settle = clamp((now - settleStart) / (reduced.matches ? 1 : SETTLE_MS), 0, 1);
       const eased = 1 - (1 - settle) ** 3;
       const growing = settleAmplitudeFrom + (AMPLITUDE - settleAmplitudeFrom) * eased;
@@ -129,7 +125,6 @@ export function createWave(root) {
     }
   }
 
-  /** Determinate wavelength, easing in from the indeterminate one. */
   function wavelengthAt(now) {
     if (!wavelengthMorphAt) return WAVELENGTH_DETERMINATE;
     const t = clamp((now - wavelengthMorphAt) / (reduced.matches ? 1 : PROGRESS_MS), 0, 1);

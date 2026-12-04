@@ -1,5 +1,4 @@
-// Which input the user last reached the page with.
-// WebView marks a button focused by a tap as `:focus-visible`, so the keyboard ring would stay around a dock tab after every tap; the ring is useful only while someone navigates with a keyboard, so the page records the modality and the stylesheet drops the ring for pointer input.
+// Android WebView marks a tapped button as :focus-visible, so the ring would stick to the dock tab; CSS shows it only on body.keyboard.
 
 let keyboard = false;
 

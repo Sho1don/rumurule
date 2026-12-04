@@ -1,5 +1,3 @@
-//! Saved profiles and subscription commands.
-
 use std::{path::PathBuf, sync::Mutex};
 
 use serde::Serialize;
@@ -26,8 +24,7 @@ pub struct Profiles {
 }
 
 impl Profiles {
-    /// Copy of a saved entry, including any ready-made subscription config.
-    /// Every saved entry with its full config, for batch probes.
+    /// A saved entry with its full config, for batch probes.
     pub fn entries(&self) -> Vec<Entry> {
         let store = self.store.lock().expect("profiles poisoned");
         store.entries.clone()
@@ -60,11 +57,7 @@ impl Profiles {
     }
 }
 
-/// Build the core config for one entry, with the split rules applied.
-///
-/// Both the window and the Quick Settings tile use this: a ready-made
-/// subscription config has its own routing table, so the split rules have to
-/// be carried into it as well.
+/// The core config for one entry with the split rules applied: the window and the tile both use it, and a subscription config needs the rules carried into its own routing table.
 pub(crate) fn config_for(
     entry: &Entry,
     settings: &rumurule_core::Settings,
@@ -238,8 +231,14 @@ pub async fn subscription_add(
     eprintln!("[profiles] parsed {} servers", items.len());
 
     let mut store = state.store.lock().expect("profiles poisoned");
+    let limit = fetched.limit;
+    let used = fetched.used;
+    let expire = fetched.expire;
+    let notice = fetched.notice.clone();
     let title = fetched.title.unwrap_or_else(|| title_for(&url));
     let subscription = store.add_subscription(&url, title);
+    store.set_subscription_usage(&subscription.id, limit, used, expire);
+    store.set_subscription_notice(&subscription.id, notice);
     insert(&mut store, items, &subscription.id);
     state.persist(&store)?;
     Ok(views(&store.entries))
@@ -271,6 +270,8 @@ pub async fn subscription_refresh(
         .map(|entry| entry.id.clone())
         .collect();
 
+    store.set_subscription_usage(&id, fetched.limit, fetched.used, fetched.expire);
+    store.set_subscription_notice(&id, fetched.notice.clone());
     if let Some(title) = fetched.title {
         store.set_subscription_title(&id, title);
     }
@@ -321,8 +322,7 @@ pub fn connect_entry(
     let snapshot = settings.snapshot();
     let config = config_for(&entry, &snapshot)?;
 
-    // Android has no root helper, so the core always runs as the app user and
-    // serves the local proxy ports.
+    // Android has no root helper: the core runs as the app user and serves the local proxy ports.
     #[cfg(desktop)]
     let status = match snapshot.tunnel_mode {
         TunnelMode::Tun => xray.start_tun(&app, &config)?,
@@ -332,13 +332,7 @@ pub fn connect_entry(
     let status = {
         let _ = snapshot.tunnel_mode;
         let status = xray.start_config(&app, &rumurule_core::config::proxy_config(&config))?;
-        // The core is up; now let Android capture traffic into the interface
-        // and hand its descriptor to the userspace bridge. A refused consent
-        // dialog leaves the local proxy working but is worth reporting, and a
-        // bridge that fails must not leave a routed interface with nothing
-        // behind it.
-        // Failures here leave the local proxy working but no tunnel, which is
-        // invisible without a word in the log.
+        // The core is up: let Android capture traffic into the interface and hand the fd to the userspace bridge, and report a refused consent or a bridge that dies, or the tunnel is simply gone.
         let opened = crate::vpn::start(&app).and_then(|fd| {
             crate::bridge::start(app.clone(), fd, crate::bridge::MTU)
                 .inspect_err(|_| crate::vpn::stop(&app))

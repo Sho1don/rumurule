@@ -1,5 +1,3 @@
-//! User settings persisted next to the profile store.
-
 use std::{
     fs,
     path::{Path, PathBuf},
@@ -73,6 +71,19 @@ pub enum SplitMode {
     Only,
 }
 
+/// How the Android VPN picks the apps it covers.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum AppMode {
+    /// Every app goes through the tunnel.
+    #[default]
+    Off,
+    /// Only the listed packages go through the tunnel.
+    Only,
+    /// Every app except the listed packages goes through the tunnel.
+    Bypass,
+}
+
 /// Split tunneling rules, applied to the generated configuration.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -108,8 +119,7 @@ pub struct Settings {
     /// Reveal the IP endpoints of servers in the list and on the status tab.
     #[serde(default)]
     pub show_address: bool,
-    /// Show diagnostics that mean nothing to a normal user, such as the local
-    /// proxy endpoints and the core log.
+    /// Show diagnostics a normal user does not need, such as local ports and the core log.
     #[serde(default)]
     pub developer_mode: bool,
     /// URL requested when a proxy probe is selected.
@@ -118,6 +128,12 @@ pub struct Settings {
     /// Destinations that bypass the tunnel, or the only ones allowed into it.
     #[serde(default)]
     pub split: SplitTunnel,
+    /// Which apps the Android VPN covers.
+    #[serde(default)]
+    pub app_mode: AppMode,
+    /// Android package names the app filter applies to.
+    #[serde(default)]
+    pub apps: Vec<String>,
 }
 
 impl Default for Settings {
@@ -133,6 +149,8 @@ impl Default for Settings {
             developer_mode: false,
             ping_url: default_ping_url(),
             split: SplitTunnel::default(),
+            app_mode: AppMode::default(),
+            apps: Vec::new(),
         }
     }
 }

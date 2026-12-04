@@ -19,9 +19,21 @@ pub use kdeglobals::SystemTheme;
 pub const THEME_EVENT: &str = "system-theme";
 
 /// Read the KDE color scheme. Returns `None` when the file is unavailable.
+#[cfg(not(target_os = "android"))]
 #[tauri::command]
 pub fn system_theme() -> Option<SystemTheme> {
     read_theme()
+}
+
+/// The phone has no KDE scheme: Material You exposes the accent instead.
+#[cfg(target_os = "android")]
+#[tauri::command]
+pub fn system_theme(app: tauri::AppHandle) -> Option<SystemTheme> {
+    let theme = crate::vpn::theme(&app).ok()?;
+    Some(SystemTheme {
+        accent: theme.accent,
+        dark: theme.dark,
+    })
 }
 
 /// Watch `kdeglobals` and re-emit the palette whenever the desktop theme changes.

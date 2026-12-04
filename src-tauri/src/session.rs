@@ -1,8 +1,4 @@
-//! Background supervision of a running session.
-//!
-//! Two jobs: keep the tray menu in sync, and act as the fuse when a session
-//! ends without the user asking for it. The fuse lives here rather than in a
-//! command so it also works while the window is hidden in the tray.
+//! Background supervision: keep the tray in sync and act as the fuse when a session ends on its own, even with the window hidden.
 
 use std::{thread, time::Duration};
 
@@ -32,8 +28,7 @@ pub fn spawn(app: AppHandle) {
     });
 }
 
-/// The fuse: a dead session must not leave the desktop pointing at a dead port
-/// and must not stay silent either.
+/// The fuse: a dead session must not leave the desktop pointing at a dead port, and must not stay silent either.
 fn end_unexpectedly(app: &AppHandle, status: Status) {
     let proxy = app.state::<SystemProxy>();
     if let Err(error) = proxy.disable() {

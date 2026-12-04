@@ -1,5 +1,3 @@
-//! Persistent profile and subscription storage.
-
 mod profiles;
 mod subscriptions;
 

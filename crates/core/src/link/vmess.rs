@@ -51,8 +51,7 @@ pub(super) fn parse(rest: &str) -> Result<Profile> {
         obfs_password: None,
         pin_sha256: None,
         insecure: false,
-        // VMess keeps the transport mode in `type`, and `ed`/`eh` when the
-        // panel generates the link for a WebSocket server.
+        // VMess keeps the transport in `type`, and `ed`/`eh` when the panel builds a WebSocket link.
         mode: text("mode"),
         header_type: text("type").filter(|kind| kind == "http"),
         early_data: early_data(text("ed")),

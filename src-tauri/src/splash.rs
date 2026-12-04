@@ -1,8 +1,4 @@
-//! Startup: the main window appears as soon as the page has painted its boot
-//! overlay. The overlay lives inside the page, so the app needs no second
-//! window and no second web view; WebKit used to keep the splash's process
-//! cached after the card closed, which cost a whole web process for the rest
-//! of the session.
+//! Startup: the window appears once the page paints its boot overlay; a second splash window cost a whole web process for the session.
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
@@ -23,8 +19,7 @@ impl Splash {
         if self.shown.swap(true, Ordering::SeqCst) {
             return;
         }
-        // Window calls belong to the event loop thread; the command arrives on
-        // a worker, so the work is handed over rather than done there.
+        // Window calls belong to the event loop thread and the command arrives on a worker, so the work is handed over.
         let handle = app.clone();
         let _ = app.run_on_main_thread(move || {
             if let Some(main) = handle.get_webview_window("main") {

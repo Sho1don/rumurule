@@ -1,5 +1,7 @@
 // Rendering of the grouped server list.
 
+import { daysLeftText, savedCount, t } from "./i18n.js";
+
 const countLabel = document.querySelector("#count");
 const serversRoot = document.querySelector("#servers");
 const serversEmpty = document.querySelector("#servers-empty");
@@ -22,6 +24,9 @@ const ICONS = {
   chevron: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor"
     stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
     <path d="M6 9l6 6 6-6"></path>
+  </svg>`,
+  star: `<svg viewBox="0 0 24 24" fill="currentColor" stroke="none">
+    <path d="M12 2.7l2.8 5.7 6.3.9-4.5 4.4 1 6.3-5.6-3-5.6 3 1-6.3L2.9 9.3l6.3-.9L12 2.7z"></path>
   </svg>`,
   pin: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor"
     stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
@@ -60,7 +65,7 @@ function el(tag, className, text) {
   return node;
 }
 
-/** Extended details of a server; the endpoint stays hidden unless asked. */
+// Protocol, security and transport; the endpoint stays hidden unless asked.
 function describe(profile, showAddress) {
   const parts = [profile.protocol.toUpperCase()];
   if (profile.security && profile.security !== "none") parts.push(profile.security.toUpperCase());
@@ -71,10 +76,10 @@ function describe(profile, showAddress) {
 
 export function pingLabel(state) {
   if (!state) return "–";
-  if (state.skipped) return "udp";
-  if (state.pending) return "…";
-  if (state.ms !== undefined) return `${state.ms} ms`;
-  return "fail";
+  if (state.skipped) return t("ping.udp");
+  if (state.pending) return t("ping.pending");
+  if (state.ms !== undefined) return t("ping.ms", { ms: state.ms });
+  return t("ping.fail");
 }
 
 export function pingTone(state) {
@@ -101,7 +106,6 @@ function iconButton(action, icon, title, { id, subscription, danger = false } = 
   return button;
 }
 
-/** Health mark from the last full check; absent until one has run. */
 function checkMark(entry, checks) {
   const check = checks.get(entry.id);
   if (!check) return null;
@@ -114,13 +118,15 @@ function checkMark(entry, checks) {
 }
 
 function checkTitle(check) {
-  if (check.state === "checking") return "Checking this server…";
-  if (check.state === "ok") return "Works with the current split";
+  if (check.state === "checking") return t("check.checking");
+  if (check.state === "ok") return t("check.ok");
   if (check.state === "barely") {
-    const ms = check.ms !== undefined ? ` (${check.ms} ms)` : "";
-    return `${check.reason ?? "Works, but barely"}${ms}`;
+    const ms = check.ms !== undefined ? ` (${t("ping.ms", { ms: check.ms })})` : "";
+    return `${check.reason ?? t("check.barely")}${ms}`;
   }
-  return check.reason ? `Not reachable: ${check.reason}` : "Not reachable";
+  return check.reason
+    ? t("check.unreachableReason", { reason: check.reason })
+    : t("check.unreachable");
 }
 
 function pingButton(entry, pings) {
@@ -130,7 +136,7 @@ function pingButton(entry, pings) {
   button.dataset.action = "ping";
   button.dataset.pingId = entry.id;
   button.dataset.state = pingTone(state);
-  button.title = state?.error ?? "Measure TCP latency";
+  button.title = state?.error ?? t("ping.measure", { kind: "TCP" });
   return button;
 }
 
@@ -149,17 +155,30 @@ function serverItem(entry, running, connectedId, selectedId, pings, checks, show
     // A check makes the current pick obvious even at a glance.
     const check = el("span", "item-check");
     check.innerHTML = ICONS.check;
-    check.title = "Selected";
+    check.title = t("servers.selected");
     title.append(check);
   }
   if (entry.pinned) {
     const pin = el("span", "pin-mark");
     pin.innerHTML = ICONS.pin;
-    pin.title = "Pinned";
+    pin.title = t("servers.pinned");
     title.append(pin);
   }
-  title.append(el("span", "item-title", nameOf(entry)));
-  if (active) title.append(el("span", "item-live", "Live"));
+  // Bypass nodes carry a star in the panel; draw it as an icon and keep the text label clean.
+  const full = nameOf(entry);
+  const flag = full.match(FLAG)?.[0] ?? "";
+  const rest = full.slice(flag.length).replace(/^[\u2B50\u2605]\s*/u, "");
+  const label = el("span", "item-title");
+  if (flag) label.append(flag);
+  if (STAR.test(full)) {
+    const star = el("span", "star-mark");
+    star.innerHTML = ICONS.star;
+    star.title = t("servers.bypass");
+    label.append(star);
+  }
+  label.append(rest);
+  title.append(label);
+  if (active) title.append(el("span", "item-live", t("servers.live")));
   main.append(title, el("span", "item-meta", describe(entry.profile, showAddress)));
 
   const buttons = el("div", "item-actions");
@@ -167,25 +186,34 @@ function serverItem(entry, running, connectedId, selectedId, pings, checks, show
   if (mark) buttons.append(mark);
   buttons.append(
     pingButton(entry, pings),
-    iconButton("entry-menu", "more", "Server options", { id: entry.id }),
+    iconButton("entry-menu", "more", t("servers.options"), { id: entry.id }),
   );
 
   item.append(main, buttons);
   return item;
 }
 
-/** Regional indicators, tags, variation selectors and joiners of a flag emoji. */
+// Regional indicators, tags, variation selectors and joiners of a flag emoji.
 const FLAG = /^[\u{1F1E6}-\u{1F1FF}\u{1F3F4}\u{E0020}-\u{E007F}\u{FE0F}\u{200D}]+/u;
-/** Servers marked with a star (bypass nodes) go above the plain ones. */
+// Starred nodes are bypass nodes and sort above the plain ones.
 const STAR = /[\u2B50\u2605]/u;
 
 function nameOf(entry) {
-  return entry.profile.name || `Server ${entry.id.slice(0, 6)}`;
+  return entry.profile.name || t("home.serverFallback", { id: entry.id.slice(0, 6) });
 }
 
-/** Name without the leading flag, so countries compare alphabetically. */
+// Name without the leading flag, so countries compare alphabetically.
 function countryKey(entry) {
   return nameOf(entry).replace(FLAG, "").trim();
+}
+
+// Flag's regional indicators as ISO letters (🇪🇪 → EE): sorting by these follows the flags, not the translated names.
+function flagCode(entry) {
+  const match = nameOf(entry).match(/^[\u{1F1E6}-\u{1F1FF}]{2}/u);
+  if (!match) return null;
+  return [...match[0]]
+    .map((char) => String.fromCharCode(char.codePointAt(0) - 0x1f1e6 + 65))
+    .join("");
 }
 
 function sortRank(entry) {
@@ -199,12 +227,105 @@ function serverList(entries, running, connectedId, selectedId, pings, checks, sh
   const ordered = [...entries].sort((a, b) => {
     const byRank = sortRank(a) - sortRank(b);
     if (byRank !== 0 || sortRank(a) === 0) return byRank;
+    const codeA = flagCode(a);
+    const codeB = flagCode(b);
+    if (codeA && codeB && codeA !== codeB) return codeA.localeCompare(codeB, "en");
+    if (codeA && !codeB) return -1;
+    if (!codeA && codeB) return 1;
     return countryKey(a).localeCompare(countryKey(b), "ru");
   });
   for (const entry of ordered) {
     list.append(serverItem(entry, running, connectedId, selectedId, pings, checks, showAddress));
   }
   return list;
+}
+
+function formatBytes(bytes) {
+  const gb = bytes / 1024 ** 3;
+  if (gb >= 1024) {
+    const tb = gb / 1024;
+    return `${Number(tb.toFixed(1))} ${t("units.tb")}`;
+  }
+  if (gb >= 1) {
+    const value = gb >= 10 ? Math.round(gb) : Number(gb.toFixed(1));
+    return `${value} ${t("units.gb")}`;
+  }
+  return `${Math.max(1, Math.round(bytes / 1024 ** 2))} ${t("units.mb")}`;
+}
+
+// Used left, total right, fill bar between and expiry underneath, like Happ's status line.
+function usageBlock(subscription) {
+  if (!subscription) return null;
+  const total = subscription.limit;
+  const used = subscription.used;
+  const expire = subscription.expire;
+  const hasLimit = total !== null && total !== undefined;
+  if (!hasLimit && (expire === null || expire === undefined)) return null;
+
+  const wrap = el("span", "group-usage");
+
+  if (hasLimit) {
+    const unlimited = total === 0;
+    const row = el("span", "group-usage-row");
+    if (unlimited) {
+      row.append(
+        el(
+          "span",
+          "group-usage-value",
+          used === null || used === undefined ? "∞" : `${formatBytes(used)} / ∞`,
+        ),
+      );
+    } else {
+      row.append(
+        el(
+          "span",
+          "group-usage-value",
+          formatBytes(used === null || used === undefined ? 0 : used),
+        ),
+      );
+      const track = el("span", "group-usage-track");
+      const fill = el("span", "group-usage-fill");
+      const ratio = used ? Math.min(1, used / total) : 0;
+      fill.style.width = `${used ? Math.max(3, ratio * 100) : 0}%`;
+      track.append(fill);
+      row.append(track, el("span", "group-usage-value", formatBytes(total)));
+    }
+    wrap.append(row);
+  }
+
+  if (expire !== null && expire !== undefined) {
+    const days = Math.ceil((expire * 1000 - Date.now()) / 86_400_000);
+    wrap.append(el("span", "group-usage-note", daysLeftText(days)));
+  }
+  return wrap;
+}
+
+function noticeBlock(subscription) {
+  const notice = subscription?.notice;
+  if (!notice) return null;
+  const text = notice.text;
+  const button = notice.buttonText && notice.buttonLink ? notice : null;
+  const announce = notice.announce;
+  if (!text && !button && !announce) return null;
+
+  const wrap = el("div", "subs-notice-wrap");
+
+  if (text || button) {
+    const card = el("div", "subs-notice");
+    if (notice.color) card.dataset.color = notice.color;
+    if (text) card.append(el("p", "subs-notice-text", text));
+    if (button) {
+      const action = el("button", "subs-notice-button", button.buttonText);
+      action.type = "button";
+      action.dataset.action = "open-link";
+      action.dataset.link = button.buttonLink;
+      card.append(action);
+    }
+    wrap.append(card);
+  }
+
+  if (announce) wrap.append(el("p", "subs-announce", announce));
+  return wrap;
 }
 
 function groupHeader({ target, title, subtitle, count, collapsed, subscription }) {
@@ -217,15 +338,19 @@ function groupHeader({ target, title, subtitle, count, collapsed, subscription }
   toggle.setAttribute("aria-expanded", String(!collapsed));
   const chevron = el("span", "group-chevron");
   chevron.innerHTML = ICONS.chevron;
-  toggle.append(chevron, el("span", "group-title", title), el("span", "group-count", String(count)));
+
+  const text = el("span", "group-text");
+  text.append(el("span", "group-title", title));
+
+  toggle.append(chevron, text, el("span", "group-count", String(count)));
   if (subtitle) toggle.title = subtitle;
 
   const actions = el("div", "group-actions");
-  actions.append(iconButton("ping-all", "ping", "Test every server", { subscription: target }));
+  actions.append(iconButton("ping-all", "ping", t("servers.pingAll"), { subscription: target }));
   if (subscription) {
     actions.append(
-      iconButton("refresh", "refresh", "Refresh subscription", { subscription: target }),
-      iconButton("sub-menu", "more", "Subscription options", { subscription: target }),
+      iconButton("refresh", "refresh", t("servers.refresh"), { subscription: target }),
+      iconButton("sub-menu", "more", t("servers.subOptions"), { subscription: target }),
     );
   }
 
@@ -233,7 +358,6 @@ function groupHeader({ target, title, subtitle, count, collapsed, subscription }
   return header;
 }
 
-/** Render servers grouped under the subscription that provided them. */
 export function renderServers(
   entries,
   subscriptions,
@@ -246,7 +370,7 @@ export function renderServers(
   showAddress,
 ) {
   serversRoot.textContent = "";
-  countLabel.textContent = `${entries.length} saved`;
+  countLabel.textContent = savedCount(entries.length);
   serversEmpty.hidden = entries.length > 0;
 
   const grouped = new Map(subscriptions.map((subscription) => [subscription.id, []]));
@@ -265,6 +389,9 @@ export function renderServers(
     const group = el("section", "group");
     group.dataset.subscription = subscription.id;
     group.dataset.collapsed = String(isCollapsed);
+    // The status bar spans the whole block, centred above its name.
+    const usage = usageBlock(subscription);
+    if (usage) group.append(usage);
     group.append(
       groupHeader({
         target: subscription.id,
@@ -275,13 +402,15 @@ export function renderServers(
         subscription,
       }),
     );
+    const notice = noticeBlock(subscription);
+    if (notice) group.append(notice);
 
     if (members.length) {
       const list = serverList(members, running, connectedId, selectedId, pings, checks, showAddress);
       list.hidden = isCollapsed;
       group.append(list);
     } else if (!isCollapsed) {
-      group.append(el("p", "muted empty", "No servers in this subscription."));
+      group.append(el("p", "muted empty", t("servers.emptyGroup")));
     }
     serversRoot.append(group);
   }
@@ -293,7 +422,7 @@ export function renderServers(
     group.append(
       groupHeader({
         target: "__saved",
-        title: "Saved servers",
+        title: t("servers.savedGroup"),
         count: standalone.length,
         collapsed: isCollapsed,
       }),

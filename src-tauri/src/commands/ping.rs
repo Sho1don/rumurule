@@ -146,9 +146,7 @@ fn check_entry(entry: &Entry, binary: &Path, settings: &Settings) -> ServerCheck
         .config
         .clone()
         .unwrap_or_else(|| config::build_config(&entry.profile));
-    // Bypass is the case this check exists for: the real list decides what
-    // leaves the tunnel. Only would send a foreign probe direct, which says
-    // nothing about the server, so it is left alone.
+    // Bypass is what this check exists for: the real list decides what leaves the tunnel; "Only" would send a foreign probe direct and say nothing about the server.
     if settings.split.mode == SplitMode::Bypass {
         config::apply_split(&mut base, &settings.split);
     }
@@ -205,8 +203,7 @@ fn check_request(client: &reqwest::blocking::Client) -> Result<u32, String> {
     let started = Instant::now();
     let response = client.get(CHECK_URL).send().map_err(describe)?;
     let elapsed = elapsed_ms(started);
-    // The body is drained so the connection closes cleanly and a failed read
-    // still counts as a failure.
+    // Drain the body so the connection closes cleanly, and a failed read still counts as a failure.
     response.bytes().map_err(describe)?;
     Ok(elapsed)
 }
@@ -353,8 +350,7 @@ fn probe_proxy(
 
     let method = reqwest::Method::GET;
 
-    // Warm-up: complete one request so the measured one reuses the tunnel
-    // (keep-alive) or starts from an idle connection (double).
+    // Warm-up: one request first, so the measured one reuses the tunnel (keep-alive) or starts from an idle connection (double).
     if mode != PingMode::Default {
         let _ = probe_request(&client, method.clone(), url, mode, true);
     }

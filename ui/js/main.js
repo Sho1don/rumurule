@@ -3,6 +3,7 @@
 import "./hints.js";
 import "./modality.js";
 import { invoke, listen } from "./api.js";
+import { currentLocale, initI18n, t } from "./i18n.js";
 import { startCheckIndicator, stopCheckIndicator } from "./check-indicator.js";
 import { appendLog } from "./log.js";
 import { askName, openMenu } from "./menu.js";
@@ -13,6 +14,7 @@ import { initTabs, showTab } from "./tabs.js";
 import { initTheme } from "./theme.js";
 import { createWave } from "./wave.js";
 import { initWelcome } from "./welcome.js";
+import { checkForUpdate } from "./update.js";
 
 const stateBadge = document.querySelector("#state");
 const noticeRoot = document.querySelector("#notice");
@@ -44,7 +46,7 @@ let connectedId = null;
 let busy = false;
 let pings = new Map();
 let pingGeneration = 0;
-/** Last health of every server; empty until a full check has run. */
+// Last health of every server; empty until a full check has run.
 let checks = new Map();
 let checkRunning = false;
 let pingKind = "tcp";
@@ -52,15 +54,16 @@ let collapsed = new Set(loadCollapsed());
 let statusInfo = null;
 let lastId = localStorage.getItem(LAST_KEY);
 let showAddress = false;
-/** Android-only rows and the Quick Settings tile are not part of the desktop. */
+// Android-only rows and the tile do not exist on the desktop.
 let mobile = false;
-/** A row tap waits long enough for a second tap to mean "connect". */
+// A row tap waits this long for a second tap to mean "connect".
 const DOUBLE_TAP_MS = 280;
 let pendingTap = null;
-/** Latest connect stage reported by the backend, or null while none runs. */
 let connectProgress = null;
-/** Why the last connect attempt failed, shown until the next attempt. */
+// Why the last connect failed; cleared on the next attempt.
 let connectError = null;
+
+// --- state ---
 
 function loadCollapsed() {
   try {
@@ -77,7 +80,6 @@ function saveCollapsed() {
 
 let noticeTimer = null;
 
-/** Shows a transient message above the dock. */
 function showNotice(text, tone = "error") {
   if (!noticeRoot) return;
   noticeRoot.textContent = text;
@@ -94,6 +96,8 @@ function setState(state, text) {
   stateBadge.textContent = text;
 }
 
+// --- rendering ---
+
 function render() {
   renderServers(
     entries,
@@ -109,9 +113,9 @@ function render() {
   renderHome();
 }
 
-/** Name without leaking the endpoint; used when a server has no label. */
+// A name that never leaks the endpoint.
 function serverLabel(entry) {
-  return entry.profile.name || `Server ${entry.id.slice(0, 6)}`;
+  return entry.profile.name || t("home.serverFallback", { id: entry.id.slice(0, 6) });
 }
 
 function serverMeta(entry) {
@@ -127,7 +131,7 @@ function serverMeta(entry) {
   return parts.join(" · ");
 }
 
-/** The server the Connect button acts on: live, last used, then the first. */
+// Connect acts on: the live server, then the last used, then the first.
 function targetEntry() {
   return (
     entryById(connectedId) ??
@@ -153,19 +157,16 @@ function renderUptime() {
   if (show) homeUptime.textContent = formatUptime(Date.now() - since);
 }
 
-/** Connection tab: state, server, session timer and the main button. */
 function renderHome() {
   const entry = targetEntry();
   const connecting = stateBadge.dataset.state === "connecting";
   const failed = Boolean(connectError) && !running && !connecting;
-  homeServer.textContent = entry ? serverLabel(entry) : "No server selected";
-  homeMeta.textContent = entry
-    ? serverMeta(entry)
-    : "Add a subscription in the Servers tab.";
+  homeServer.textContent = entry ? serverLabel(entry) : t("home.noServer");
+  homeMeta.textContent = entry ? serverMeta(entry) : t("home.addSubscription");
   // A failure gets its own error container; the server meta stays factual.
   homeError.hidden = !failed;
   if (failed) homeErrorReason.textContent = connectError;
-  // While connecting the wave reports the stage; after a successful connect it keeps flowing as a quiet sign that the tunnel is alive.
+  // While connecting the wave shows the stage; once live it keeps flowing as a sign the tunnel is up.
   homeState.dataset.state = running
     ? "online"
     : connecting
@@ -174,18 +175,17 @@ function renderHome() {
         ? "failed"
         : "offline";
   homeState.textContent = running
-    ? "connected"
+    ? t("state.connected")
     : connecting
-      ? "connecting"
+      ? t("state.connecting")
       : failed
-        ? "failed"
-        : "offline";
+        ? t("state.failed")
+        : t("state.offline");
   const known = typeof connectProgress?.value === "number";
   if (connecting) {
     homeWave.hidden = false;
     wave.set(known ? "determinate" : "connecting", known ? connectProgress.value : 0);
   } else if (running) {
-    // The wave stays for the whole session, not just the connect animation.
     homeWave.hidden = false;
     wave.set("connected", 1);
   } else {
@@ -194,10 +194,10 @@ function renderHome() {
   }
   const percent = known ? ` ${Math.round(connectProgress.value * 100)}%` : "";
   homeConnect.textContent = running
-    ? "Disconnect"
+    ? t("home.disconnect")
     : connecting
-      ? `Connecting…${percent}`
-      : "Connect";
+      ? t("home.connecting", { percent })
+      : t("home.connect");
   homeConnect.disabled = connecting;
   renderUptime();
 }
@@ -205,6 +205,8 @@ function renderHome() {
 function entryById(id) {
   return entries.find((entry) => entry.id === id);
 }
+
+// --- session ---
 
 async function reload({ probe = true } = {}) {
   [entries, subscriptions] = await Promise.all([
@@ -222,7 +224,7 @@ async function reload({ probe = true } = {}) {
   if (probe) pingGroup(null);
 }
 
-/** Keep the tile's prepared profile in step with the selected server. */
+// Keep the tile's prepared profile in step with the selected server.
 async function syncTileProfile(id = targetEntry()?.id ?? null) {
   if (!mobile) return;
   try {
@@ -232,7 +234,7 @@ async function syncTileProfile(id = targetEntry()?.id ?? null) {
   }
 }
 
-/** Watch the session so a tile click shows up even when the panel is closed. */
+// Watch the session: a tile click must show up even with the panel closed.
 async function watchSession() {
   if (busy) return;
   try {
@@ -245,7 +247,7 @@ async function watchSession() {
       await refreshStatus();
       return;
     }
-    // The window may have stayed visible while the tile started a headless session, so a status change would not produce a visibility event.
+    // The tile can start a session while the window stays visible, so no visibility event ever fires.
     if (mobile) {
       const tile = await invoke("tile_status").catch(() => null);
       if (tile?.running) await refreshStatus();
@@ -258,7 +260,7 @@ async function watchSession() {
 async function refreshStatus() {
   let status = await invoke("tunnel_status");
   let tile = null;
-  // A session started from the tile has no window behind it, so its status is the only way the page learns that the tunnel is already up.
+  // A tile session has no window behind it, so its status is the only way the page learns the tunnel is up.
   if (!status.running && mobile) {
     tile = await invoke("tile_status").catch(() => null);
     if (tile?.running) status = tile;
@@ -266,24 +268,24 @@ async function refreshStatus() {
   statusInfo = status;
   running = status.running;
   if (running) {
-    // A rebuilt window (closed to the tray, then reopened) starts empty: the session is still up in the backend, so the last server is taken as the live one instead of leaving every row idle.
+    // A rebuilt window starts empty but the session is still up, so the last server is taken as the live one.
     connectedId = tile?.id ?? connectedId ?? lastId;
   } else {
     connectedId = null;
     connectProgress = null;
   }
-  setState(running ? "online" : "offline", running ? "connected" : "offline");
+  setState(running ? "online" : "offline", running ? t("state.connected") : t("state.offline"));
   render();
 }
 
-/** Run one command at a time and surface failures in the log. */
+// One command at a time; failures land in the log.
 async function guard(task, { connect = false } = {}) {
   if (busy) return;
   busy = true;
   try {
     await task();
   } catch (error) {
-    setState("error", "error");
+    setState("error", t("state.error"));
     appendLog(`error: ${error}`);
     if (connect) {
       // A toggle that silently snaps back is worse than no toggle: say what went wrong and keep it on the card until the next attempt.
@@ -298,20 +300,18 @@ async function guard(task, { connect = false } = {}) {
   }
 }
 
-/** Turns helper/Xray failure text into one readable line. */
 function connectFailure(error) {
   const text = String(error ?? "").trim();
   if (/not pass traffic|does not pass/i.test(text)) {
-    return "Server is not responding – try another one.";
+    return t("error.notResponding");
   }
-  if (/cancelled|canceled|dismissed/i.test(text)) return "Connection cancelled.";
-  if (/timed out|timeout/i.test(text)) return "Connection timed out.";
-  if (/unreachable|no route/i.test(text)) return "Network is unreachable.";
-  if (/not installed|missing/i.test(text)) return "The tunnel helper is not installed.";
+  if (/cancelled|canceled|dismissed/i.test(text)) return t("error.cancelled");
+  if (/timed out|timeout/i.test(text)) return t("error.timeout");
+  if (/unreachable|no route/i.test(text)) return t("error.unreachable");
+  if (/not installed|missing/i.test(text)) return t("error.noHelper");
   return text.length > 160 ? `${text.slice(0, 160)}…` : text;
 }
 
-/** Dim the window while every server is probed. */
 function showCheckOverlay(done, total) {
   checkOverlay.hidden = false;
   checkCount.textContent = total ? `${done}/${total}` : "";
@@ -323,7 +323,7 @@ function hideCheckOverlay() {
   stopCheckIndicator();
 }
 
-/** Test every server through the tunnel, with the split rules in place. */
+// Through the tunnel, with the split rules in place.
 async function checkAllServers() {
   if (checkRunning || !entries.length) return;
   checkRunning = true;
@@ -342,7 +342,7 @@ async function checkAllServers() {
     checks = new Map(results.map((check) => [check.id, check]));
   } catch (error) {
     appendLog(`server check error: ${error}`);
-    showNotice("Server check failed");
+    showNotice(t("check.failed"));
   } finally {
     checkRunning = false;
     hideCheckOverlay();
@@ -350,16 +350,18 @@ async function checkAllServers() {
   }
 }
 
+// --- latency ---
+
 function paintPing(id) {
   const badge = serversRoot.querySelector(`[data-ping-id="${id}"]`);
   if (!badge) return;
   const state = pings.get(id);
   badge.textContent = pingLabel(state);
   badge.dataset.state = pingTone(state);
-  badge.title = state?.error ?? `Measure ${pingKind.toUpperCase()} latency`;
+  badge.title = state?.error ?? t("ping.measure", { kind: pingKind.toUpperCase() });
 }
 
-/** Proxy probes boot a temporary Xray per server, so they run fewer at a time. */
+// Proxy probes boot a temporary Xray per server, so they run fewer at a time.
 function pingConcurrency() {
   return pingKind === "proxy" ? 3 : 6;
 }
@@ -379,7 +381,7 @@ async function pingEntry(entry) {
   paintPing(entry.id);
 }
 
-/** Probe a group (`subscription` id, `"__saved"` for loose servers) or every server when `null`, a few at a time, without blocking the list. */
+// `"__saved"` probes loose servers, `null` probes all, a subscription id probes its own group; a few workers, no blocking.
 async function pingGroup(subscription) {
   const generation = ++pingGeneration;
   const inGroup = (entry) => {
@@ -409,14 +411,13 @@ function clearPendingTap() {
   pendingTap = null;
 }
 
-/** Double tap: connect this server and show the live session. */
 async function connectServer(entry) {
   showTab("home");
   if (entry.id === connectedId) return;
   await guard(() => connectEntry(entry.id), { connect: true });
 }
 
-/** One tap selects; a second tap on the same row connects at once. */
+// One tap selects, a second tap on the same row connects.
 function handleRowTap(entry) {
   if (pendingTap?.id === entry.id) {
     clearPendingTap();
@@ -433,7 +434,7 @@ function handleRowTap(entry) {
   };
 }
 
-/** A row click selects the server; a running session moves to it at once. */
+// Selects the server; a running session moves to it at once.
 async function selectEntry(entry) {
   if (entry.id === connectedId) return;
   connectError = null;
@@ -451,7 +452,7 @@ async function connectEntry(id) {
   await syncTileProfile(id);
   connectProgress = null;
   connectError = null;
-  setState("connecting", "connecting");
+  setState("connecting", t("state.connecting"));
   renderHome(); // The fast loading wave appears before the round trip ends.
   const status = await invoke("connect_entry", { id });
   connectedId = id;
@@ -464,7 +465,7 @@ async function connectEntry(id) {
       ? `tun ${status.interface} · socks5 :${status.socksPort} · http :${status.httpPort} · pid ${status.pid}`
       : `socks5 127.0.0.1:${status.socksPort} · http 127.0.0.1:${status.httpPort} · pid ${status.pid}`,
   );
-  setState("online", "connected");
+  setState("online", t("state.connected"));
   render();
 }
 
@@ -476,7 +477,7 @@ async function disconnect() {
   connectProgress = null;
   connectError = null;
   appendLog("disconnected");
-  setState("offline", "offline");
+  setState("offline", t("state.offline"));
   render();
 }
 
@@ -488,10 +489,12 @@ async function importSource(value) {
   }
 }
 
+// --- entries ---
+
 function renameEntry(entry) {
   askName({
-    title: "Rename server",
-    label: "Server name",
+    title: t("modal.renameServer"),
+    label: t("modal.serverName"),
     value: entry.profile.name || entry.profile.server,
   }).then((name) => {
     if (name === null) return;
@@ -506,8 +509,8 @@ function renameSubscription(id) {
   const subscription = subscriptions.find((item) => item.id === id);
   if (!subscription) return;
   askName({
-    title: "Rename subscription",
-    label: "Subscription name",
+    title: t("modal.renameSub"),
+    label: t("modal.subName"),
     value: subscription.title || subscription.url,
   }).then((title) => {
     if (title === null) return;
@@ -570,10 +573,10 @@ function openEntryMenu(anchor, entry) {
   openMenu(
     anchor,
     [
-      { label: "Test ping", action: "ping" },
-      { label: "Rename", action: "rename" },
-      { label: entry.pinned ? "Unpin" : "Pin to top", action: "pin" },
-      { label: "Remove", action: "remove", danger: true },
+      { label: t("menu.testPing"), action: "ping" },
+      { label: t("menu.rename"), action: "rename" },
+      { label: entry.pinned ? t("menu.unpin") : t("menu.pin"), action: "pin" },
+      { label: t("menu.remove"), action: "remove", danger: true },
     ],
     (action) => {
       if (action === "ping") pingEntry(entry);
@@ -588,10 +591,10 @@ function openSubscriptionMenu(anchor, id) {
   openMenu(
     anchor,
     [
-      { label: "Test ping", action: "ping" },
-      { label: "Refresh", action: "refresh" },
-      { label: "Rename", action: "rename" },
-      { label: "Remove", action: "remove", danger: true },
+      { label: t("menu.testPing"), action: "ping" },
+      { label: t("menu.refresh"), action: "refresh" },
+      { label: t("menu.rename"), action: "rename" },
+      { label: t("menu.remove"), action: "remove", danger: true },
     ],
     (action) => {
       if (action === "ping") pingGroup(id);
@@ -618,7 +621,7 @@ addSubButton.addEventListener("click", () =>
       throw error;
     } finally {
       addSubButton.disabled = false;
-      addSubButton.textContent = "Add";
+      addSubButton.textContent = t("servers.add");
     }
   }),
 );
@@ -651,9 +654,14 @@ serversRoot.addEventListener("click", (event) => {
       openSubscriptionMenu(button, subscription);
       return;
     }
+    if (action === "open-link") {
+      invoke("open_url", { url: button.dataset.link }).catch((error) =>
+        appendLog(`open link: ${error}`),
+      );
+      return;
+    }
   }
 
-  // One tap picks the server; a double tap connects and opens Connect.
   const item = event.target.closest(".item");
   if (!item) return;
   const entry = entryById(item.dataset.id);
@@ -677,7 +685,6 @@ window.addEventListener("error", (event) => {
 
 listen("xray-log", (event) => appendLog(event.payload));
 
-/** One server finished its health check; the overlay counts them down. */
 listen("server-check", (event) => {
   const { check, done, total } = event.payload ?? {};
   if (!check) return;
@@ -686,7 +693,7 @@ listen("server-check", (event) => {
   render();
 });
 
-/** The backend reports real connect stages; the wave is determinate meanwhile. */
+// Real connect stages from the backend; the wave goes determinate.
 listen("tunnel-progress", (event) => {
   const value = event.payload?.value;
   if (typeof value !== "number") return;
@@ -694,10 +701,10 @@ listen("tunnel-progress", (event) => {
   if (stateBadge.dataset.state === "connecting" || running) renderHome();
 });
 
-/** The backend fuse stopped a session the user did not stop. */
+// The backend fuse stopped a session the user did not stop.
 listen("tunnel-ended", (event) => {
   const mode = event.payload?.mode === "tun" ? "TUN" : "proxy";
-  showNotice(`Connection lost (${mode}) – settings restored`);
+  showNotice(t("notice.lost", { mode }));
   connectProgress = null;
   refreshStatus().catch(() => {});
 });
@@ -709,20 +716,19 @@ window.addEventListener("rumurule:ping-settings", (event) => {
   pingGroup(null);
 });
 
-/** New split rules make the last health check stale. */
+// New split rules make the last health check stale.
 window.addEventListener("rumurule:split-changed", () => {
   checks.clear();
   render();
 });
 
-/** The privacy switch changed; repaint without re-probing. */
+// Privacy switch changed: repaint without re-probing.
 window.addEventListener("rumurule:show-address", (event) => {
   showAddress = event.detail === true;
   render();
 });
 
-/** Fades the boot overlay away once the first status round trip is done, but
- *  keeps it up for a moment so the branded start does not flash. */
+// Fade the boot overlay after the first status round trip, held a moment so the brand does not flash.
 const bootStarted = performance.now();
 function finishBoot() {
   const boot = document.querySelector("#boot");
@@ -734,10 +740,18 @@ function finishBoot() {
   }, wait);
 }
 
+// The native tray keeps its own labels; it follows the interface language.
+function syncTrayLocale() {
+  invoke("tray_set_locale", { locale: currentLocale() }).catch(() => {});
+}
+
+// --- startup ---
+
 async function start() {
   const platform = await invoke("platform").catch(() => "");
   mobile = platform === "android" || platform === "ios";
   document.body.classList.toggle("mobile", mobile);
+  if (!mobile) syncTrayLocale();
   // The window is hidden until the page is parsed, so it opens straight onto the boot overlay.
   invoke("ui_boot").catch(() => {});
   // A page that never finishes booting must not keep the overlay up forever.
@@ -759,7 +773,7 @@ async function start() {
   await reload();
   await refreshStatus();
   finishBoot();
-  // A tile can change the session while the page is in the background, so the state is re-read whenever the window comes back.
+  // The tile can change the session in the background, so re-read on every return.
   document.addEventListener("visibilitychange", () => {
     if (!document.hidden && !busy) refreshStatus().catch(() => {});
   });
@@ -775,6 +789,7 @@ async function start() {
     if (!document.hidden && homeView.dataset.active === "true") renderUptime();
   }, 1000);
   if (!mobile) await initWelcome();
+  checkForUpdate();
 
   homeConnect.addEventListener("click", () =>
     guard(async () => {
@@ -803,6 +818,20 @@ async function start() {
   });
 }
 
+// The language switch lives in Settings; a change repaints the live views.
+document.addEventListener("rumurule:locale", () => {
+  const keys = {
+    online: "state.connected",
+    offline: "state.offline",
+    connecting: "state.connecting",
+    error: "state.error",
+  };
+  stateBadge.textContent = t(keys[stateBadge.dataset.state] ?? "state.offline");
+  if (!mobile) syncTrayLocale();
+  render();
+});
+
+initI18n();
 initTheme();
 initMotion();
 initTabs();

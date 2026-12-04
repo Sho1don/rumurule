@@ -10,8 +10,7 @@ mod theme;
 mod tray;
 #[cfg(target_os = "android")]
 mod bridge;
-// The privileged paths live on the desktop; a phone reaches the same ends
-// through the app-local core, so their helpers are unused there.
+// The privileged paths live on the desktop; a phone reaches the same ends through the app-local core, so they are unused there.
 #[cfg_attr(mobile, allow(dead_code))]
 mod tun;
 #[cfg(target_os = "android")]
@@ -31,8 +30,7 @@ use commands::settings::SettingsStore;
 use system_proxy::SystemProxy;
 use xray::XrayManager;
 
-/// Set when the user asked to quit from the tray, so the "keep running while
-/// the tray exists" rule does not hold the process back.
+/// Set when the user quit from the tray, so the "keep running while the tray exists" rule does not hold the process back.
 #[derive(Default)]
 pub struct Quitting(pub AtomicBool);
 
@@ -42,11 +40,7 @@ fn platform() -> &'static str {
     std::env::consts::OS
 }
 
-/// `libayatana-appindicator3` announces its own deprecation through `g_log`
-/// when the tray loads it. That advice belongs to application authors, not to
-/// the people running the app, and it lands in the terminal of every user, so
-/// the one line is dropped. Every other GLib message still goes through the
-/// default writer unchanged.
+/// `libayatana-appindicator3` announces its deprecation through `g_log`; that advice is for application authors, not users, so the one line is dropped here and every other GLib message passes through.
 #[cfg(target_os = "linux")]
 fn quiet_appindicator_notice() {
     glib::log_set_writer_func(|level, fields| {
@@ -64,12 +58,7 @@ fn quiet_appindicator_notice() {
     });
 }
 
-/// Wayland takes a window's app id from the program name, and KWin looks up
-/// the desktop entry and its icon by that id. The binary is `rumurule`, which
-/// no desktop file is named after, so the titlebar fell back to the
-/// compositor's "unknown application" placeholder. Renaming the program to the
-/// application id lets KWin find `slop.rumurule.desktop` and the installed
-/// icons instead.
+/// Wayland takes the app id from the program name and KWin looks up the desktop entry by it; renaming the binary to `slop.rumurule` lets KWin find the .desktop file and icons instead of "unknown application".
 #[cfg(target_os = "linux")]
 fn name_application() {
     glib::set_prgname(Some("slop.rumurule"));
@@ -83,8 +72,7 @@ pub fn run() {
         quiet_appindicator_notice();
     }
 
-    // A second launch hands over to the running copy and stops here, before
-    // it opens ports or puts a second icon in the tray.
+    // A second launch hands over to the running copy and stops here, before it opens ports or puts a second icon in the tray.
     let listener = match single::claim() {
         single::Claim::Owner(listener) => Some(listener),
         single::Claim::AlreadyRunning => return,
@@ -140,6 +128,7 @@ pub fn run() {
             commands::tunnel::profile_from_link,
             commands::tunnel::disconnect,
             commands::tunnel::tunnel_status,
+            commands::update::update_check,
             commands::tunnel::tun_prereqs,
             commands::tunnel::helper_install,
             commands::tunnel::setup_state,
@@ -170,15 +159,19 @@ pub fn run() {
             commands::settings::settings_set_split,
             commands::settings::settings_set_tunnel_mode,
             commands::settings::settings_reset_hwid,
+            commands::settings::settings_set_apps,
+            commands::apps::apps_list,
+            commands::about::app_info,
+            commands::links::open_url,
+            commands::links::system_bars,
             theme::system_theme,
+            #[cfg(desktop)]
+            tray::tray_set_locale,
             splash::ui_boot
         ])
         .on_window_event(|window, event| {
             if let tauri::WindowEvent::CloseRequested { api: _api, .. } = event {
-                // With a tray the window is destroyed rather than hidden: a
-                // hidden webview keeps WebKit alive and costs more memory than
-                // the whole Rust side. The tray rebuilds it on demand.
-                // Without a tray, closing still quits the app.
+                // With a tray the window is destroyed, not hidden: a hidden webview keeps WebKit alive and costs more than the whole Rust side; the tray rebuilds it.
                 #[cfg(desktop)]
                 if window.app_handle().try_state::<tray::Tray>().is_some() {
                     _api.prevent_close();
@@ -187,9 +180,7 @@ pub fn run() {
                     }
                     let app = window.app_handle().clone();
                     let _ = window.destroy();
-                    // WebKit unwinds the page asynchronously and writes its
-                    // storage on the way out; the process is stopped after
-                    // that, so the last tab and server survive a close.
+                    // WebKit writes its storage while unwinding asynchronously, and the process is stopped after that, so the last tab and server survive a close.
                     std::thread::spawn(move || {
                         std::thread::sleep(window::FLUSH);
                         window::release_web_processes(&app);
@@ -200,8 +191,7 @@ pub fn run() {
         .build(tauri::generate_context!())
         .expect("failed to build RumuRule")
         .run(|app, event| match event {
-            // Destroying the last window asks the app to exit; the tray keeps
-            // it alive so the session and its fuse survive.
+            // Destroying the last window asks the app to exit; the tray keeps it alive so the session and its fuse survive.
             RunEvent::ExitRequested { api: _api, .. } => {
                 #[cfg(desktop)]
                 if app.try_state::<tray::Tray>().is_some() && !app.state::<Quitting>().0.load(Ordering::Relaxed) {

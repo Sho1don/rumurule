@@ -8,18 +8,18 @@
 
 ## Install
 
-Download `rumurule-0.9.4-1-x86_64.pkg.tar.zst` from the
-[0.9.4 pre-release](https://github.com/Sho1don/rumurule/releases/tag/v0.9.4)
-and install it:
+Download the package for your distribution from [Releases](https://github.com/Sho1don/rumurule/releases/latest).
+
+Arch and derivatives:
 
 ```sh
-sudo pacman -U rumurule-0.9.4-1-x86_64.pkg.tar.zst
+sudo pacman -U rumurule-<version>-1-x86_64.pkg.tar.zst
 ```
 
-On Debian 12+, Ubuntu 23.10+ and derivatives, take
-`rumurule_0.9.4-1_amd64.deb` from the same release and use
+Debian 12+, Ubuntu 23.10+ and derivatives:
+
 ```sh
-sudo apt install ./rumurule_0.9.4-1_amd64.deb
+sudo apt install ./rumurule_<version>-1_amd64.deb
 ```
 
 The package installs the GUI, the helper, the polkit action and a pinned Xray

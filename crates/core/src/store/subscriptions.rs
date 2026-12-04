@@ -1,7 +1,5 @@
-//! Remote subscription sources.
-
 use super::{id_for, Store};
-use crate::model::Subscription;
+use crate::model::{Subscription, SubscriptionNotice};
 
 impl Store {
     pub fn add_subscription(&mut self, url: &str, title: impl Into<String>) -> Subscription {
@@ -10,6 +8,10 @@ impl Store {
             id,
             url: url.to_string(),
             title: title.into(),
+            limit: None,
+            used: None,
+            expire: None,
+            notice: SubscriptionNotice::default(),
         };
         self.subscriptions.retain(|s| s.id != subscription.id);
         self.subscriptions.push(subscription.clone());
@@ -23,6 +25,28 @@ impl Store {
 
     pub fn find_subscription(&self, id: &str) -> Option<&Subscription> {
         self.subscriptions.iter().find(|s| s.id == id)
+    }
+
+    /// Store the allowance and usage the panel reported for this subscription.
+    pub fn set_subscription_usage(
+        &mut self,
+        id: &str,
+        limit: Option<u64>,
+        used: Option<u64>,
+        expire: Option<u64>,
+    ) {
+        if let Some(subscription) = self.subscriptions.iter_mut().find(|s| s.id == id) {
+            subscription.limit = limit;
+            subscription.used = used;
+            subscription.expire = expire;
+        }
+    }
+
+    /// Store the provider's informational block for this subscription.
+    pub fn set_subscription_notice(&mut self, id: &str, notice: SubscriptionNotice) {
+        if let Some(subscription) = self.subscriptions.iter_mut().find(|s| s.id == id) {
+            subscription.notice = notice;
+        }
     }
 
     /// Rename a subscription manually; a refresh may replace this name.

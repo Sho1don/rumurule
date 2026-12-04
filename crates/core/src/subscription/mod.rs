@@ -1,5 +1,3 @@
-//! Subscription fetching and parsing.
-
 mod fetch;
 mod parse;
 

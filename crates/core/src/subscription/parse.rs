@@ -8,8 +8,7 @@ use crate::{
     parse_link, Profile,
 };
 
-/// One server imported from a subscription, either as a share link or as a
-/// ready-made Xray configuration.
+/// One server from a subscription: a share link or a ready-made Xray config.
 #[derive(Debug, Clone)]
 pub struct Imported {
     pub link: String,
@@ -17,8 +16,7 @@ pub struct Imported {
     pub config: Option<Value>,
 }
 
-/// Parse a subscription body: plain text with one link per line, or the same
-/// list encoded as base64 (the format used by most providers).
+/// Plain text with one link per line, or the same list base64-encoded as most providers send it.
 pub fn parse_subscription(body: &str) -> Vec<Imported> {
     decode_body(body)
         .lines()
@@ -37,8 +35,7 @@ pub fn parse_subscription(body: &str) -> Vec<Imported> {
         .collect()
 }
 
-/// Panels may answer with a JSON array of complete Xray configs instead of
-/// share links. Returns `None` when the body is not such a document.
+/// Some panels answer with a JSON array of complete Xray configs; `None` when the body is not one.
 pub fn parse_configs(body: &str) -> Option<Vec<Imported>> {
     let trimmed = body.trim();
     if !(trimmed.starts_with('[') || trimmed.starts_with('{')) {
@@ -166,9 +163,7 @@ fn summarize(name: &str, config: &Value) -> Profile {
     profile
 }
 
-/// Panels answer a blocked or expired client with one repeated server link
-/// whose fragment carries a human-readable message (for example a device limit
-/// warning). Detect that instead of importing the same server several times.
+/// A blocked or expired client gets one repeated link whose fragment explains why; catch that instead of importing the same server N times.
 pub fn panel_error(imported: &[Imported]) -> Option<String> {
     if imported.len() < 2 {
         return None;

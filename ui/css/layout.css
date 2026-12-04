@@ -44,7 +44,7 @@
   gap: var(--gap);
 }
 
-/* Shared axis X: the incoming view travels from the direction of the swipe while fading in, which keeps the spatial order of the sections. */
+/* Shared axis X: the incoming view travels from the swipe direction while fading in, which keeps the section order. */
 @keyframes shared-axis-from-right {
   from {
     opacity: 0;
@@ -59,7 +59,7 @@
   }
 }
 
-/* Fade through: a check that opens Servers has no spatial direction, so the view simply surfaces from 92% scale, like the M3 fade-through pattern. */
+/* Fade through: a check has no direction, so the view surfaces from 92% scale like the M3 pattern. */
 @keyframes fade-through-in {
   from {
     opacity: 0;
@@ -67,7 +67,6 @@
   }
 }
 
-/* Shared axis X: a section enters from the side it lives on, whether the switch came from a swipe or from a tap on the dock. */
 .view.slide-from-right {
   animation: shared-axis-from-right var(--md-duration-md) var(--md-easing-emphasized);
 }

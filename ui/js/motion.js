@@ -1,5 +1,4 @@
-// Drop decorative motion only when the compositor really crawls.
-// WebKitGTK runs at 30 FPS in the power-saver profile on some desktops; a short glide still reads fine there, so the cut sits below ~20 FPS where animations turn into a slide show.
+// WebKitGTK drops to 30 FPS in power saver and still reads fine; 48 ms (~21 FPS) is where the dock spring becomes a slide show.
 
 const root = document.documentElement;
 const SAMPLE_FRAMES = 30;
@@ -31,7 +30,6 @@ async function update() {
   root.dataset.motion = median > SLOW_FRAME_MS ? "reduced" : "full";
 }
 
-/** Measure after startup and whenever the window comes back, plus periodically. */
 export function initMotion() {
   setTimeout(update, 1200);
   setInterval(update, 10000);

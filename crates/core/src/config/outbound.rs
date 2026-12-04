@@ -1,5 +1,3 @@
-//! Per-protocol outbound settings.
-
 use serde_json::{json, Map, Value};
 
 use crate::model::Profile;
@@ -54,9 +52,7 @@ pub(super) fn settings(profile: &Profile) -> Value {
     }
 }
 
-/// A complete Hysteria 2 outbound. Xray 26 speaks the protocol natively, but
-/// its shape differs from the other proxies: auth and QUIC tuning live under
-/// `streamSettings`, and the endpoint is a plain `address`/`port` pair.
+/// Xray 26 speaks Hysteria 2 natively, but auth and QUIC tuning live under `streamSettings` and the endpoint is a plain `address`/`port` pair.
 pub(super) fn hysteria(profile: &Profile) -> Value {
     let mut tls = Map::new();
     tls.insert("serverName".into(), json!(profile.server_name()));
@@ -70,9 +66,7 @@ pub(super) fn hysteria(profile: &Profile) -> Value {
         "fingerprint".into(),
         json!(profile.fingerprint.as_deref().unwrap_or("chrome")),
     );
-    // Xray 26 removed `allowInsecure`: a self-signed Hysteria server is
-    // accepted only through a certificate pin, which Hysteria links carry as
-    // `pinSHA256`. `insecure=1` without a pin cannot be expressed any more.
+    // Xray 26 dropped `allowInsecure`: a self-signed Hysteria server needs a `pinSHA256` pin, and `insecure=1` without one cannot be expressed any more.
     if let Some(pin) = profile.pin_sha256.as_deref().filter(|pin| !pin.is_empty()) {
         tls.insert("pinnedPeerCertSha256".into(), json!(pin));
     }

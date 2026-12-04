@@ -4,11 +4,49 @@ import { invoke, listen } from "./api.js";
 
 const FALLBACK_ACCENT = "#4f6d8f";
 
+const THEME_KEY = "rumurule.theme";
 const root = document.documentElement;
 const darkQuery = window.matchMedia("(prefers-color-scheme: dark)");
 
 let accent = FALLBACK_ACCENT;
 let systemDark = null;
+// "system", "light" or "dark": the user's choice, not the system's.
+let preference = loadPreference();
+
+function loadPreference() {
+  try {
+    const saved = localStorage.getItem(THEME_KEY);
+    if (saved === "light" || saved === "dark") return saved;
+  } catch {
+    // Storage can be disabled; the system scheme still works.
+  }
+  return "system";
+}
+
+export function currentTheme() {
+  return preference;
+}
+
+/** Switch the scheme and remember it; `system` follows the platform again. */
+export function setTheme(next, { persist = true } = {}) {
+  preference = next === "light" || next === "dark" ? next : "system";
+  if (persist) {
+    try {
+      localStorage.setItem(THEME_KEY, preference);
+    } catch {
+      // The choice lasts for the session when storage is unavailable.
+    }
+  }
+  apply();
+  document.dispatchEvent(new CustomEvent("rumurule:theme", { detail: preference }));
+  return preference;
+}
+
+function resolveDark() {
+  if (preference === "dark") return true;
+  if (preference === "light") return false;
+  return systemDark ?? darkQuery.matches;
+}
 
 function parseHex(hex) {
   const value = hex.replace("#", "");
@@ -56,12 +94,17 @@ function palette(hex, dark) {
       "--md-surface": hsl(h, 0.12, 0.075),
       "--md-surface-container": hsl(h, 0.1, 0.13),
       "--md-surface-container-high": hsl(h, 0.09, 0.17),
+      "--md-surface-container-highest": hsl(h, 0.08, 0.22),
       "--md-active-indicator": hsl(h, Math.min(s, 0.5), 0.36),
       "--md-on-surface": hsl(h, 0.1, 0.9),
       "--md-on-surface-variant": hsl(h, 0.08, 0.78),
       "--md-outline": hsl(h, 0.08, 0.55),
       "--md-outline-variant": hsl(h, 0.1, 0.3),
       "--md-error": "#ffb4ab",
+      "--md-error-container": "#93000a",
+      "--md-on-error-container": "#ffdad6",
+      "--md-success": "#8fd8a8",
+      "--md-warning": "#ffd27d",
     };
   }
 
@@ -75,27 +118,39 @@ function palette(hex, dark) {
     "--md-surface": hsl(h, 0.35, 0.985),
     "--md-surface-container": hsl(h, 0.22, 0.93),
     "--md-surface-container-high": hsl(h, 0.18, 0.9),
+    "--md-surface-container-highest": hsl(h, 0.16, 0.86),
     "--md-active-indicator": hsl(h, Math.min(s, 0.55), 0.86),
     "--md-on-surface": hsl(h, 0.15, 0.12),
     "--md-on-surface-variant": hsl(h, 0.08, 0.35),
     "--md-outline": hsl(h, 0.05, 0.48),
     "--md-outline-variant": hsl(h, 0.12, 0.78),
     "--md-error": "#ba1a1a",
+    "--md-error-container": "#ffdad6",
+    "--md-on-error-container": "#410002",
+    "--md-success": "#2e6b40",
+    "--md-warning": "#8a5a00",
   };
 }
 
+let barsDark = null;
+
 function apply() {
-  const dark = systemDark ?? darkQuery.matches;
+  const dark = resolveDark();
   root.dataset.theme = dark ? "dark" : "light";
+  // Native controls and scrollbars follow the chosen scheme too.
+  root.style.colorScheme = dark ? "dark" : "light";
   for (const [name, value] of Object.entries(palette(accent, dark))) {
     root.style.setProperty(name, value);
   }
+  // The phone draws the app under its bars; keep their icons readable.
+  if (barsDark !== dark) {
+    barsDark = dark;
+    invoke("system_bars", { dark }).catch(() => {});
+  }
 }
 
-/** Load the desktop palette and follow later changes. */
-export function initTheme() {
-  apply();
-
+// The accent and night mode the platform reports, if it reports any.
+function syncSystemTheme() {
   invoke("system_theme")
     .then((theme) => {
       if (!theme) return;
@@ -104,8 +159,14 @@ export function initTheme() {
       apply();
     })
     .catch(() => {
-      // Desktop theme is optional: fall back to the media query.
+      // The platform palette is optional: fall back to the media query.
     });
+}
+
+/** Load the system palette and follow later changes. */
+export function initTheme() {
+  apply();
+  syncSystemTheme();
 
   listen("system-theme", (event) => {
     if (!event.payload) return;
@@ -114,5 +175,10 @@ export function initTheme() {
     apply();
   });
 
-  darkQuery.addEventListener("change", apply);
+  darkQuery.addEventListener("change", () => {
+    // The cached night flag belongs to the old mode: repaint from the media query and let the platform palette catch up.
+    systemDark = null;
+    apply();
+    syncSystemTheme();
+  });
 }

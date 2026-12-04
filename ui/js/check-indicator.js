@@ -1,17 +1,15 @@
-// Material 3 Expressive loading indicator.
-// One solid shape turns while it morphs through a short sequence of rounded forms; the forms are radial profiles sampled on a circle and interpolated by radius, so the motion is self-contained and needs no shape library.
-// Timing follows the M3 loading indicator: one morph every 650ms, a quarter turn per morph, and a slow full turn underneath.
+// M3 Expressive loading indicator: 650 ms per morph, a quarter turn each, slow full rotation underneath; shapes are radial profiles sampled on a circle.
 
-const MORPH_INTERVAL = 650; // one shape per interval
-const FULL_TURN = 4666; // continuous background rotation
-const QUARTER_TURN = 90; // extra turn added by each morph
+const MORPH_INTERVAL = 650;
+const FULL_TURN = 4666;
+const QUARTER_TURN = 90;
 // Default M3 sizes: a 38dp indicator inside a 48dp container.
 const SHAPE_SCALE = 38 / 48;
 const SPRING_DAMPING = 0.6;
 const SPRING_STIFFNESS = 200;
 const SAMPLES = 96;
 
-/** Sample a radial profile, normalized to the unit circle. */
+// Samples normalized to the unit circle, floored so no radius hits zero.
 function radial(profile) {
   const values = [];
   for (let i = 0; i < SAMPLES; i += 1) {
@@ -22,7 +20,7 @@ function radial(profile) {
   return values.map((value) => value / max);
 }
 
-/** Distance to the edge of a regular polygon, blended towards a circle. */
+// Distance to the edge of an n-gon blended into a circle: `round` 0 is the polygon, 1 the circle.
 function polygon(sides, round) {
   const step = (Math.PI * 2) / sides;
   return (angle) => {
@@ -32,7 +30,7 @@ function polygon(sides, round) {
   };
 }
 
-/** Distance to an ellipse whose horizontal radius is one. */
+// Distance to an ellipse with horizontal radius 1, squashed vertically.
 function ellipse(squash) {
   return (angle) => 1 / Math.hypot(Math.cos(angle), Math.sin(angle) / squash);
 }
@@ -50,7 +48,7 @@ const SHAPES = [
 // One buffer is enough: the path is painted straight after the blend.
 const frameValues = new Array(SAMPLES);
 
-/** Interpolate two radial profiles; the spring may overshoot a little. */
+// Linear blend, floored because spring() overshoots past 1.
 function blend(from, to, progress) {
   for (let i = 0; i < SAMPLES; i += 1) {
     frameValues[i] = Math.max(0.06, from[i] + (to[i] - from[i]) * progress);
@@ -70,7 +68,7 @@ function paintShape(path, values) {
   path.setAttribute("d", `${d}Z`);
 }
 
-/** Compose's spring(dampingRatio = 0.6, stiffness = 200) as 0 → 1. */
+// Compose spring(dampingRatio = 0.6, stiffness = 200), normalized to 0..1.
 function spring(ms) {
   const omega = Math.sqrt(SPRING_STIFFNESS);
   const damped = omega * Math.sqrt(1 - SPRING_DAMPING * SPRING_DAMPING);
@@ -81,7 +79,7 @@ function spring(ms) {
   return 1 - decay * wave;
 }
 
-/** Paints the indicator into one SVG: `rotor` is the group that turns, `active` the path that receives each morphed shape, and the box comes from the viewBox so the same code serves the 48px overlay and the small splash. */
+// `rotor` turns, `active` takes each morphed shape; size comes from the viewBox, so the 48px overlay and the splash share this.
 export function createIndicator(rotor, active) {
   const box = rotor.ownerSVGElement?.viewBox.baseVal.width || 48;
   const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -99,7 +97,7 @@ export function createIndicator(rotor, active) {
 
   function paint(now) {
     if (!running) return;
-    // A frame timestamp can predate the call that started the animation; clamping keeps the shape index valid on the first frame.
+    // rAF can pass a timestamp from before start(); a negative elapsed would index past the shape list.
     const elapsed = Math.max(0, now - startedAt);
     const index = Math.floor(elapsed / MORPH_INTERVAL) % SHAPES.length;
     const progress = spring(elapsed % MORPH_INTERVAL);
@@ -135,7 +133,6 @@ export function createIndicator(rotor, active) {
 
 let overlay = null;
 
-/** The health check overlay's indicator, built on first use. */
 function overlayIndicator() {
   overlay ??= createIndicator(
     document.querySelector("#check-overlay .indicator-rotor"),

@@ -10,8 +10,7 @@ pub(super) fn parse(rest: &str) -> Result<Profile> {
         Url::parse(&format!("hysteria2://{rest}")).map_err(|e| Error::Malformed(e.to_string()))?;
     let (server, port) = split_host_port(url.host_str(), url.port())?;
 
-    // The userinfo is the Hysteria auth string: either a password or
-    // `user:password`, both sent verbatim.
+    // The userinfo is the Hysteria auth string: a password or `user:password`, sent verbatim.
     let mut auth = decode(url.username());
     if let Some(password) = url.password().filter(|value| !value.is_empty()) {
         auth = format!("{auth}:{}", decode(password));
@@ -32,8 +31,7 @@ pub(super) fn parse(rest: &str) -> Result<Profile> {
         server,
         port,
         id: auth,
-        // Hysteria 2 always runs over QUIC; the transport fields below only
-        // matter for the TLS layer.
+        // Hysteria 2 always runs over QUIC; the transport fields below only matter for TLS.
         network: Network::Tcp,
         security: Security::Tls,
         sni: q("sni").or_else(|| q("peer")),

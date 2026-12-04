@@ -1,5 +1,4 @@
-// Hints behind the small "i" marks.
-// The text lives in a `title` attribute, which only shows on mouse hover; on a phone a tap does nothing and, worse, a hint inside a switch label toggles the switch instead, so a tap now opens the same text in a small bubble.
+// `title` is dead on touch: Android never shows it, and a tap would toggle the switch the hint sits inside.
 
 const bubble = document.createElement("div");
 bubble.className = "hint-bubble";
@@ -20,7 +19,7 @@ function hide() {
 function show(hint) {
   const text = hint.getAttribute("title");
   if (!text) return;
-  // The native tooltip would compete with the bubble for the same tap.
+  // Drop the title, or it pops up over the bubble on desktop hover.
   hint.dataset.hint = text;
   hint.removeAttribute("title");
 
@@ -39,7 +38,7 @@ function show(hint) {
   anchor = hint;
 }
 
-// Capture phase: the hint usually sits inside a label, and the default action would toggle the switch behind the hint.
+// Capture: the label default action toggles the switch before the click reaches us.
 document.addEventListener(
   "click",
   (event) => {

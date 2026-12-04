@@ -5,18 +5,14 @@ use std::time::Duration;
 
 use tauri::{AppHandle, LogicalSize, Manager, WebviewUrl, WebviewWindowBuilder};
 
-/// Window size from the last close, so a rebuilt window comes back where the
-/// user left it. The webview itself is gone at that point, so this is the only
-/// place the size can live.
+/// Window size from the last close, so a rebuilt window comes back where the user left it; the webview is gone by then, so this is the only place it can live.
 #[derive(Default)]
 pub struct WindowState(Mutex<Option<(f64, f64)>>);
 
 const DEFAULT_SIZE: (f64, f64) = (900.0, 820.0);
 const MIN_SIZE: (f64, f64) = (360.0, 480.0);
 
-/// How long a destroyed page gets before its process is stopped: WebKit writes
-/// the web storage (last tab, chosen server, scroll) asynchronously, and
-/// killing early throws those writes away.
+/// How long a destroyed page gets before its process is stopped: WebKit writes the web storage asynchronously, and killing early throws it away.
 pub const FLUSH: Duration = Duration::from_millis(1500);
 
 /// Shows the window, building it again when the close button destroyed it.
@@ -52,10 +48,7 @@ fn build(app: &AppHandle) {
     }
 }
 
-/// Keep touchscreens from zooming the page. WebKitGTK runs pinch-to-zoom in
-/// its own event controller on the web view, below the page, so CSS and JS
-/// cannot cancel it; the controller itself has to be switched off. The window
-/// is rebuilt after a tray close, hence the call from `build` as well.
+/// Pinch-to-zoom runs in WebKitGTK's own controller below the page, so CSS and JS cannot cancel it and the controller has to be switched off; the window is rebuilt after a tray close, hence the call from `build` too.
 pub fn lock_zoom(window: &tauri::WebviewWindow) {
     #[cfg(target_os = "linux")]
     linux::lock_zoom(window);
@@ -97,8 +90,7 @@ mod linux {
             }
         }
 
-        // Belt and braces: if a WebKit update renames that key, the page still
-        // stays at 100%. Nothing else in the app sets a zoom level.
+        // Belt and braces: if a WebKit update renames that key, the page still stays at 100%; nothing else sets a zoom level.
         view.connect_zoom_level_notify(|view| {
             if (view.zoom_level() - 1.0).abs() > f64::EPSILON {
                 view.set_zoom_level(1.0);
@@ -131,13 +123,7 @@ pub fn remember(window: &tauri::WebviewWindow) {
     }
 }
 
-/// Stops the WebKit web process left behind after the window is gone.
-///
-/// Tauri keeps the shared `WebContext` alive for the whole app on Linux so the
-/// network process can be reused, and WebKit leaves the web process running
-/// with it. That process is the expensive half of the UI (~140 MB) and has
-/// nothing left to draw once the window is destroyed, so it is stopped here.
-/// WebKit starts a fresh one when the window is built again.
+/// Stop the WebKit web process left behind after the window is gone: Tauri keeps the shared `WebContext` alive, WebKit leaves the ~140 MB page process running with it, and it has nothing left to draw; a fresh one starts on the next build.
 pub fn release_web_processes(app: &AppHandle) {
     // A live view still needs its process.
     if app.get_webview_window("main").is_some() {
@@ -165,8 +151,7 @@ fn web_processes() -> Vec<u32> {
         let Ok(status) = std::fs::read_to_string(entry.path().join("status")) else {
             continue;
         };
-        // `Name` is cut to 15 characters, so the executable path is used
-        // instead: "WebKitWebProcess" and "WebKitNetworkProcess" share a prefix.
+        // `Name` is cut to 15 characters, so the executable path is used: both WebKit process names share a prefix.
         let Ok(cmdline) = std::fs::read(entry.path().join("cmdline")) else {
             continue;
         };

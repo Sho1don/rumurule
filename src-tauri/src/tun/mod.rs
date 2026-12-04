@@ -1,8 +1,4 @@
-//! Privileged TUN sessions.
-//!
-//! The GUI writes a TUN configuration and asks the helper to run Xray as root
-//! through `pkexec`. The helper owns the Xray process, so the GUI only needs to
-//! wait for the session file and can stop it with a signal.
+//! Privileged TUN sessions: the GUI writes a config and asks the helper to run Xray as root through pkexec, then waits for the session file.
 
 use std::{
     fs,
@@ -106,8 +102,7 @@ fn service_environment() -> Command {
     command
 }
 
-/// One-time privileged setup: install the helper and the polkit rule that
-/// lets this user start the tunnel without a password prompt.
+/// One-time setup: install the helper and the polkit rule that lets this user start the tunnel without a password.
 pub fn install(app: &AppHandle) -> Result<String, String> {
     let helper = find_helper()?;
     let output = service_environment()
@@ -190,15 +185,12 @@ impl Session {
         matches!(self.child.try_wait(), Ok(None))
     }
 
-    /// Whether the interface Xray created still exists. If something removes it
-    /// (a manual `ip link delete`, a network manager) the session is dead even
-    /// though the processes keep running.
+    /// Whether Xray's interface still exists: if something removes it (a manual `ip link delete`, a network manager) the session is dead even though the processes run.
     pub fn interface_up(&self) -> bool {
         Path::new("/sys/class/net").join(&self.interface).exists()
     }
 
-    /// Asks the root helper to stop through a file in the user's runtime dir;
-    /// the GUI cannot signal a root process itself.
+    /// Stop through a file in the user's runtime dir: the GUI cannot signal a root process itself.
     pub fn stop(&mut self) {
         let _ = fs::write(&self.stop_file, b"stop");
         for _ in 0..60 {
@@ -327,10 +319,7 @@ fn wait_for_state(
                 ),
             });
         }
-        // The wait includes the polkit dialog, so the bar keeps moving while
-        // the user types. A linear ramp over the whole timeout looked frozen
-        // for the first seconds; this approaches 65% with a 6 s half-life and
-        // then creeps, never reaching the next stage on its own.
+        // The wait includes the polkit dialog: a linear ramp looked frozen at first, so this approaches 65% with a 6 s half-life and then creeps.
         if announced.elapsed().unwrap_or_default() > Duration::from_millis(250) {
             announced = SystemTime::now();
             let secs = started.elapsed().unwrap_or_default().as_secs_f32();
@@ -348,9 +337,7 @@ fn wait_for_state(
     })
 }
 
-/// The most useful line the helper printed before it exited. Prefer its own
-/// `[tun]` explanation: the raw tail also carries cleanup noise such as
-/// "Failed to resolve interface 'rumurule0': No such device" from resolvectl.
+/// The most useful line the helper printed, preferring its own `[tun]` explanation over cleanup noise such as resolvectl's "Failed to resolve interface".
 fn tail_reason(tail: &crate::xray::Tail) -> Option<String> {
     let sink = tail.lock().ok()?;
     let lines: Vec<&str> = sink

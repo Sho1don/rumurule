@@ -1,6 +1,7 @@
-// First-run setup: install the privileged helper and the per-user polkit rule once, so later connects start the tunnel without a password prompt.
+// First run: install the helper and the polkit rule once, so later connects ask for no password.
 
 import { invoke } from "./api.js";
+import { t } from "./i18n.js";
 import { appendLog } from "./log.js";
 
 const root = document.querySelector("#welcome");
@@ -10,33 +11,49 @@ const status = document.querySelector("#welcome-status");
 
 const KEY = "rumurule.setup";
 
-function setStatus(text, tone = "") {
+// Keep the i18n key, not the text: the language switch repaints this line.
+let statusKey = null;
+let statusVars = null;
+let busy = false;
+let installed = false;
+
+function setStatus(key, tone = "", vars = null) {
+  statusKey = key;
+  statusVars = vars;
+  status.textContent = t(key, vars);
+  status.dataset.tone = tone;
+}
+
+function setStatusRaw(text, tone = "") {
+  statusKey = null;
   status.textContent = text;
   status.dataset.tone = tone;
 }
 
-function setBusy(busy) {
-  setup.disabled = busy;
-  later.disabled = busy;
-  setup.textContent = busy ? "Waiting for approval…" : "Set up once";
+function setBusy(value) {
+  busy = value;
+  setup.disabled = value;
+  later.disabled = value;
+  setup.textContent = t(value ? "welcome.waiting" : "welcome.setup");
 }
 
 async function runSetup() {
   setBusy(true);
-  setStatus("The system will ask for your password once.");
+  setStatus("welcome.password");
   try {
     await invoke("helper_install");
     localStorage.setItem(KEY, "done");
-    setStatus("Installed. The tunnel will start without a prompt.");
-    setup.textContent = "Ready";
+    installed = true;
+    setStatus("welcome.installed");
+    setup.textContent = t("welcome.ready");
     appendLog("setup: privileged helper installed");
     setTimeout(() => {
       root.hidden = true;
       setBusy(false);
-      setStatus("");
+      setStatus("welcome.setup");
     }, 1100);
   } catch (error) {
-    setStatus(String(error), "error");
+    setStatusRaw(String(error), "error");
     appendLog(`setup error: ${error}`);
     setBusy(false);
   }
@@ -59,7 +76,7 @@ export async function initWelcome() {
   } catch (error) {
     appendLog(`setup state error: ${error}`);
   }
-  // A previous install already covers this user, or another one installed it.
+  // Installed and owned by this user, so the dialog has nothing to ask.
   if (state?.installed && state.userMatches) {
     localStorage.setItem(KEY, "done");
     return;
@@ -67,26 +84,38 @@ export async function initWelcome() {
 
   if (state) {
     if (!state.polkit) {
-      setStatus("pkexec is missing: install polkit to use the tunnel.", "error");
+      setStatus("welcome.pkexecMissing", "error");
     } else if (!state.xray) {
-      setStatus("The Xray binary is missing; the tunnel cannot start.", "error");
+      setStatus("welcome.xrayMissing", "error");
     }
   }
   root.hidden = false;
 }
 
-/** Reopen the setup from Settings, even after it was skipped. */
+// Settings reopens it even after "later".
 export async function openWelcome() {
   if (!root) return;
   setBusy(false);
-  setStatus("");
+  setStatus("welcome.setup");
   root.hidden = false;
   try {
     const state = await invoke("setup_state");
     if (state?.installed && state.userMatches) {
-      setStatus("Already set up. Run it again to update the helper.");
+      setStatus("welcome.alreadySetUp");
     }
   } catch {
-    // The install button still works; the check is only informational.
+    // Informational only: the install button still works.
   }
 }
+
+// data-i18n text repaints itself; the button and the status are built here, so they miss that pass.
+document.addEventListener("rumurule:locale", () => {
+  if (busy) {
+    setup.textContent = t("welcome.waiting");
+  } else if (installed) {
+    setup.textContent = t("welcome.ready");
+  } else {
+    setup.textContent = t("welcome.setup");
+  }
+  if (statusKey) status.textContent = t(statusKey, statusVars);
+});

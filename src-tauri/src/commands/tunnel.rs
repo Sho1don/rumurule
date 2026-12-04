@@ -1,5 +1,3 @@
-//! Connection lifecycle commands.
-
 use tauri::{AppHandle, Emitter, State};
 
 use rumurule_core::{parse_link, Profile};
