@@ -10,20 +10,7 @@
 
 Download the package for your distribution from [Releases](https://github.com/Sho1don/rumurule/releases/latest).
 
-Arch and derivatives:
-
-```sh
-sudo pacman -U rumurule-<version>-1-x86_64.pkg.tar.zst
-```
-
-Debian 12+, Ubuntu 23.10+ and derivatives:
-
-```sh
-sudo apt install ./rumurule_<version>-1_amd64.deb
-```
-
-The package installs the GUI, the helper, the polkit action and a pinned Xray
-core under `/usr`.
+The package installs the GUI, the helper, the polkit action and a pinned Xray core under `/usr`.
 
 ## Requirements
 

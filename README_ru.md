@@ -10,18 +10,6 @@
 
 Скачайте пакет для своего дистрибутива из [релизов](https://github.com/Sho1don/rumurule/releases/latest).
 
-Arch и производные:
-
-```sh
-sudo pacman -U rumurule-<version>-1-x86_64.pkg.tar.zst
-```
-
-Debian 12+, Ubuntu 23.10+ и производные:
-
-```sh
-sudo apt install ./rumurule_<version>-1_amd64.deb
-```
-
 Пакет ставит интерфейс, helper, polkit-действие и закреплённое ядро Xray в `/usr`.
 
 ## Требования
