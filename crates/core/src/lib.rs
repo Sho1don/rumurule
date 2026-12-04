@@ -20,5 +20,5 @@ pub struct AppInfo;
 
 impl AppInfo {
     pub const NAME: &'static str = "RumuRule";
-    pub const VERSION: &'static str = "0.1.0";
+    pub const VERSION: &'static str = env!("CARGO_PKG_VERSION");
 }
