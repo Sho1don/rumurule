@@ -59,7 +59,8 @@ tracked for the AUR upload; regenerate it after recipe changes with
 `packaging/build-deb.sh` builds `rumurule_<version>-<rel>_<arch>.deb` from the
 current checkout and the same pinned Xray archive, with the Xray license under
 `/usr/share/doc/rumurule/Xray-MPL-2.0.txt`. A Cargo pre-release version such as
-`1.0.1-pre` is packaged with Debian's `~` marker (`1.0.1~pre-1`), so the final
+`1.0.1-pre` keeps that filename (`rumurule_1.0.1-pre-1_amd64.deb`) while the
+package metadata uses Debian's `~` marker (`1.0.1~pre-1`), so the final
 `1.0.1-1` package upgrades over it. Build on Debian 12+ or Ubuntu 23.10+, or in
 a matching container, so the binary links against a glibc that is available on
 the oldest supported release:
