@@ -12,8 +12,8 @@ if [ -z "$version" ]; then
     exit 1
 fi
 # Debian sorts a hyphen as a package revision, so a Cargo pre-release version
-# like 1.0.1-pre becomes upstream 1.0.1~pre before the revision: 1.0.1~pre-1
-# sorts before 1.0.1-1 and upgrades normally.
+# like 1.0.1-pre uses upstream 1.0.1~pre in the package metadata. The file
+# name keeps the Cargo version, which is safe for release uploads.
 deb_version=$(printf '%s' "$version" | sed 's/-/~/; s/-/./g')
 pkgrel=${PKGREL:-1}
 
@@ -105,7 +105,7 @@ chmod 644 "$pkg/DEBIAN/control"
 (cd "$pkg" && find usr -type f | LC_ALL=C sort | xargs md5sum > DEBIAN/md5sums)
 chmod 644 "$pkg/DEBIAN/md5sums"
 
-out=${OUT:-"$root/packaging/rumurule_${deb_version}-${pkgrel}_${arch}.deb"}
+out=${OUT:-"$root/packaging/rumurule_${version}-${pkgrel}_${arch}.deb"}
 mkdir -p "$(dirname -- "$out")"
 dpkg-deb --build --root-owner-group "$pkg" "$out"
 sha256sum "$out" > "$out.sha256"
