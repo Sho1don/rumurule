@@ -2,7 +2,7 @@
 
 use std::{
     fs,
-    os::unix::fs::PermissionsExt,
+    os::unix::fs::{MetadataExt, PermissionsExt},
     path::{Path, PathBuf},
     process::{Child, Command, Stdio},
     thread,
@@ -73,7 +73,7 @@ pub struct Prereqs {
 
 pub fn prereqs(app: &AppHandle) -> Prereqs {
     let helper = find_helper();
-    let xray = crate::xray::binary_path(app);
+    let xray = crate::xray::tun_binary_path(app);
     Prereqs {
         helper: helper.as_ref().ok().map(|p| p.display().to_string()),
         xray: xray.as_ref().ok().map(|p| p.display().to_string()),
@@ -163,7 +163,7 @@ pub fn setup_state(app: &AppHandle) -> Setup {
         uid,
         user_matches: uid == Some(unsafe { libc::geteuid() }),
         polkit: find_on_path("pkexec").is_some(),
-        xray: crate::xray::binary_path(app).is_ok(),
+        xray: crate::xray::tun_binary_path(app).is_ok(),
     }
 }
 
@@ -191,30 +191,53 @@ impl Session {
     }
 
     /// Stop through a file in the user's runtime dir: the GUI cannot signal a root process itself.
-    pub fn stop(&mut self) {
+    pub fn stop(&mut self) -> Result<(), String> {
         let _ = fs::write(&self.stop_file, b"stop");
         for _ in 0..60 {
             if !self.alive() {
                 let _ = fs::remove_file(&self.stop_file);
-                return;
+                return Ok(());
             }
             thread::sleep(Duration::from_millis(200));
         }
+        // A helper that ignores the stop file may be root-owned: never block forever in wait() after kill fails.
         let _ = self.child.kill();
-        let _ = self.child.wait();
-        let _ = fs::remove_file(&self.stop_file);
+        for _ in 0..10 {
+            if !self.alive() {
+                let _ = fs::remove_file(&self.stop_file);
+                return Ok(());
+            }
+            thread::sleep(Duration::from_millis(200));
+        }
+        Err(format!(
+            "the tunnel helper {} did not stop; reinstall the package helper",
+            self.pid()
+        ))
     }
 }
 
-/// Private, user-owned directory the helper watches for a stop request.
+/// Private, user-owned directory the helper derives the stop path in; `/run/user/<uid>` is preferred so it matches the helper's fallback to `/tmp`.
 fn runtime_dir() -> Result<PathBuf, String> {
     let uid = unsafe { libc::geteuid() };
-    let base = std::env::var_os("XDG_RUNTIME_DIR")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from("/tmp"));
+    let run = PathBuf::from(format!("/run/user/{uid}"));
+    let base = if run.is_dir() {
+        run
+    } else {
+        PathBuf::from("/tmp")
+    };
     let dir = base.join(format!("rumurule-{uid}"));
-    fs::create_dir_all(&dir).map_err(|e| format!("cannot create {}: {e}", dir.display()))?;
-    let _ = fs::set_permissions(&dir, fs::Permissions::from_mode(0o700));
+    match fs::create_dir(&dir) {
+        Ok(()) => {}
+        Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {}
+        Err(error) => return Err(format!("cannot create {}: {error}", dir.display())),
+    }
+    let metadata = fs::symlink_metadata(&dir)
+        .map_err(|e| format!("cannot inspect {}: {e}", dir.display()))?;
+    if !metadata.file_type().is_dir() || metadata.uid() != uid {
+        return Err(format!("{} is not a private directory owned by this user", dir.display()));
+    }
+    fs::set_permissions(&dir, fs::Permissions::from_mode(0o700))
+        .map_err(|e| format!("cannot protect {}: {e}", dir.display()))?;
     Ok(dir)
 }
 
@@ -271,7 +294,13 @@ pub fn start(
         crate::xray::stream_output_tail(app.clone(), stderr, tail.clone());
     }
 
-    let state = wait_for_state(app, &mut child, &token, &tail)?;
+    let state = match wait_for_state(app, &mut child, &token, &tail) {
+        Ok(state) => state,
+        Err(error) => {
+            abort_start(&mut child, &stop_file);
+            return Err(error);
+        }
+    };
     let interface = state
         .get("interface")
         .and_then(|value| value.as_str())
@@ -283,15 +312,31 @@ pub fn start(
         .map(|value| value as u32);
 
     emit_progress(app, 0.75, "tunnel is up");
-    wait_for_interface(app, &mut child, &interface)?;
-    emit_progress(app, 0.9, "checking traffic");
-
-    Ok(Session {
+    let mut session = Session {
         child,
         interface,
         helper_pid,
         stop_file,
-    })
+    };
+    if let Err(error) = wait_for_interface(app, &mut session.child, &session.interface) {
+        let _ = session.stop();
+        return Err(error);
+    }
+    emit_progress(app, 0.9, "checking traffic");
+
+    Ok(session)
+}
+
+/// Stop a helper whose startup failed before a Session existed: ask it to clean up, then drop the polkit child without blocking on a root process.
+fn abort_start(child: &mut Child, stop_file: &Path) {
+    let _ = fs::write(stop_file, b"stop");
+    let _ = child.kill();
+    for _ in 0..25 {
+        match child.try_wait() {
+            Ok(Some(_)) | Err(_) => break,
+            Ok(None) => thread::sleep(Duration::from_millis(100)),
+        }
+    }
 }
 
 fn wait_for_state(

@@ -123,7 +123,7 @@ impl SystemProxy {
         let state = State {
             enabled: true,
             had_kioslaverc,
-            gnome: gnome::snapshot(),
+            gnome: gnome::snapshot()?,
         };
 
         let body = serde_json::to_vec_pretty(&state).map_err(|e| e.to_string())?;

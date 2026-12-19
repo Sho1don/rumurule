@@ -10,7 +10,62 @@ pub use android::prepare;
 /// Where a packaged install keeps the core, next to the helper.
 const SYSTEM_XRAY: &str = "/usr/lib/rumurule/xray";
 
-/// Resolution order: `RUMURULE_XRAY`, the copy `fetch-xray.sh` installed, the package copy, then `xray` from `PATH`.
+/// Whether the helper may run this binary as root: root-owned file and ancestors, not writable by group or others.
+fn trusted_root_binary(path: &Path) -> bool {
+    use std::os::unix::fs::MetadataExt;
+
+    let Ok(canonical) = path.canonicalize() else {
+        return false;
+    };
+    let Ok(metadata) = std::fs::symlink_metadata(&canonical) else {
+        return false;
+    };
+    if !metadata.is_file()
+        || metadata.uid() != 0
+        || metadata.mode() & 0o022 != 0
+        || metadata.mode() & 0o111 == 0
+    {
+        return false;
+    }
+    canonical.ancestors().skip(1).all(|ancestor| {
+        std::fs::symlink_metadata(ancestor).is_ok_and(|meta| {
+            meta.is_dir() && meta.uid() == 0 && meta.mode() & 0o022 == 0
+        })
+    })
+}
+
+/// TUN runs the core as root through the helper, so it may only use a root-owned binary: `RUMURULE_XRAY`, the packaged core, or a root-owned `xray` on `PATH`.
+pub(super) fn find_tun_binary(_app: &AppHandle) -> Result<PathBuf, String> {
+    if let Some(path) = std::env::var_os("RUMURULE_XRAY") {
+        let path = PathBuf::from(path);
+        if trusted_root_binary(&path) {
+            return Ok(path.canonicalize().unwrap_or(path));
+        }
+        return Err(format!(
+            "TUN needs a root-owned Xray binary; RUMURULE_XRAY points to an untrusted file: {}",
+            path.display()
+        ));
+    }
+    let packaged = Path::new(SYSTEM_XRAY);
+    if packaged.is_file() {
+        if trusted_root_binary(packaged) {
+            return Ok(packaged.to_path_buf());
+        }
+        return Err(format!(
+            "{} is not a root-owned, non-writable file",
+            packaged.display()
+        ));
+    }
+    if let Some(path) = find_on_path("xray") {
+        if trusted_root_binary(&path) {
+            return Ok(path);
+        }
+        return Err("TUN needs a root-owned Xray binary; the xray on PATH is untrusted".into());
+    }
+    Err("TUN needs a root-owned Xray binary: install the package, put xray at /usr/lib/rumurule/xray, or point RUMURULE_XRAY to a root-owned core".into())
+}
+
+/// Resolution order for proxy mode: `RUMURULE_XRAY`, the copy `fetch-xray.sh` installed, the package copy, then `xray` from `PATH`.
 pub(super) fn find_binary(app: &AppHandle) -> Result<PathBuf, String> {
     if let Some(path) = std::env::var_os("RUMURULE_XRAY") {
         let path = PathBuf::from(path);

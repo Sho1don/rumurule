@@ -1,9 +1,10 @@
-use std::{path::PathBuf, sync::Mutex};
+use std::{fs, path::PathBuf, sync::Mutex};
+
+#[cfg(unix)]
+use std::os::unix::fs::PermissionsExt;
 
 use serde::Serialize;
-use tauri::{AppHandle, Manager, State};
-#[cfg(mobile)]
-use tauri::Emitter;
+use tauri::{AppHandle, Emitter, Manager, State};
 
 use rumurule_core::{
     fetch, panel_error, parse_configs, parse_link, parse_subscription, Entry, Imported, Profile,
@@ -14,9 +15,7 @@ use rumurule_core::TunnelMode;
 
 use crate::commands::settings::{apply_proxy, SettingsStore};
 use crate::system_proxy::SystemProxy;
-use crate::xray::{emit_progress, Status};
-#[cfg(mobile)]
-use crate::xray::LOG_EVENT;
+use crate::xray::{emit_progress, Status, LOG_EVENT};
 
 pub struct Profiles {
     path: PathBuf,
@@ -44,6 +43,10 @@ impl Profiles {
             .path()
             .app_config_dir()
             .map_err(|e| format!("cannot resolve config dir: {e}"))?;
+        fs::create_dir_all(&dir).map_err(|e| format!("cannot create {}: {e}", dir.display()))?;
+        #[cfg(unix)]
+        fs::set_permissions(&dir, fs::Permissions::from_mode(0o700))
+            .map_err(|e| format!("cannot protect {}: {e}", dir.display()))?;
         let path = dir.join("profiles.json");
         let store = Store::load(&path).map_err(|e| e.to_string())?;
         Ok(Self {
@@ -63,7 +66,7 @@ pub(crate) fn config_for(
     settings: &rumurule_core::Settings,
 ) -> Result<serde_json::Value, String> {
     let mut config = match &entry.config {
-        Some(config) => config.clone(),
+        Some(config) => rumurule_core::config::proxy_config(config),
         None => {
             let profile = parse_link(&entry.link).map_err(|e| e.to_string())?;
             rumurule_core::config::build_config(&profile)
@@ -213,22 +216,8 @@ pub async fn subscription_add(
 ) -> Result<Vec<EntryView>, String> {
     let url = url.trim().to_string();
     let device = settings.device();
-    eprintln!("[profiles] importing {url} (hwid: {})", device.is_some());
-    let fetched = match fetch(&url, device.as_ref()).await {
-        Ok(fetched) => fetched,
-        Err(error) => {
-            eprintln!("[profiles] fetch failed: {error}");
-            return Err(error);
-        }
-    };
-    eprintln!(
-        "[profiles] received {} bytes (title: {:?})",
-        fetched.body.len(),
-        fetched.title
-    );
-
+    let fetched = fetch(&url, device.as_ref()).await?;
     let items = prepare(&fetched.body)?;
-    eprintln!("[profiles] parsed {} servers", items.len());
 
     let mut store = state.store.lock().expect("profiles poisoned");
     let limit = fetched.limit;
@@ -322,25 +311,42 @@ pub fn connect_entry(
     let snapshot = settings.snapshot();
     let config = config_for(&entry, &snapshot)?;
 
+    // Put the previous desktop proxy back before replacing the session: a failed start must not leave apps pointed at dead ports.
+    if let Err(error) = proxy.disable() {
+        let _ = app.emit(LOG_EVENT, format!("system proxy: {error}"));
+    }
+
     // Android has no root helper: the core runs as the app user and serves the local proxy ports.
     #[cfg(desktop)]
-    let status = match snapshot.tunnel_mode {
-        TunnelMode::Tun => xray.start_tun(&app, &config)?,
-        TunnelMode::Proxy => xray.start_config(&app, &config)?,
+    let started = match snapshot.tunnel_mode {
+        TunnelMode::Tun => xray.start_tun(&app, &config),
+        TunnelMode::Proxy => xray.start_config(&app, &config),
     };
     #[cfg(mobile)]
-    let status = {
+    let started = {
         let _ = snapshot.tunnel_mode;
-        let status = xray.start_config(&app, &rumurule_core::config::proxy_config(&config))?;
-        // The core is up: let Android capture traffic into the interface and hand the fd to the userspace bridge, and report a refused consent or a bridge that dies, or the tunnel is simply gone.
-        let opened = crate::vpn::start(&app).and_then(|fd| {
-            crate::bridge::start(app.clone(), fd, crate::bridge::MTU)
-                .inspect_err(|_| crate::vpn::stop(&app))
-        });
-        if let Err(error) = opened {
-            let _ = app.emit(LOG_EVENT, format!("vpn: {error}"));
+        let started = xray.start_config(&app, &rumurule_core::config::proxy_config(&config));
+        if let Ok(ref status) = started {
+            // The core is up: let Android capture traffic into the interface and hand the fd to the userspace bridge, and report a refused consent or a bridge that dies, or the tunnel is simply gone.
+            let opened = crate::vpn::start(&app).and_then(|fd| {
+                crate::bridge::start(app.clone(), fd, crate::bridge::MTU)
+                    .inspect_err(|_| crate::vpn::stop(&app))
+            });
+            if let Err(error) = opened {
+                let _ = app.emit(LOG_EVENT, format!("vpn: {error}"));
+            }
+            let _ = status;
         }
-        status
+        started
+    };
+    let status = match started {
+        Ok(status) => status,
+        Err(error) => {
+            if let Err(rollback) = proxy.disable() {
+                let _ = app.emit(LOG_EVENT, format!("system proxy: {rollback}"));
+            }
+            return Err(error);
+        }
     };
 
     apply_proxy(&app, &settings, &proxy, &status);

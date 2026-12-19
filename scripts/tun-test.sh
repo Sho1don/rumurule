@@ -21,11 +21,31 @@ index=${2:-0}
 limit=${3:-120}
 
 root=$(cd "$(dirname "$0")/.." && pwd)
-work=${XDG_RUNTIME_DIR:-${TMPDIR:-/tmp}}
-config="$work/rumurule-tun.json"
-stop="$work/rumurule-tun.stop"
-xray=${RUMURULE_XRAY:-"$HOME/.local/share/slop.rumurule/bin/xray"}
+uid=$(id -u)
+if [ -d "/run/user/$uid" ]; then
+    runtime="/run/user/$uid"
+else
+    runtime=/tmp
+fi
+work="$runtime/rumurule-$uid"
+config="$work/tun-test.json"
+stop="$work/stop"
 helper="$root/target/debug/rumurule-helper"
+
+is_root_binary() {
+    [ -x "$1" ] && [ "$(stat -c %u "$1" 2>/dev/null || echo 1)" = 0 ]
+}
+
+if [ -n "${RUMURULE_XRAY:-}" ]; then
+    xray=$RUMURULE_XRAY
+elif is_root_binary /usr/lib/rumurule/xray; then
+    xray=/usr/lib/rumurule/xray
+elif is_root_binary /usr/bin/xray; then
+    xray=/usr/bin/xray
+else
+    echo "TUN needs a root-owned xray: install the package, copy the core to /usr/lib/rumurule/xray, or set RUMURULE_XRAY" >&2
+    exit 1
+fi
 
 if [ ! -x "$helper" ]; then
     echo "build the helper first: cargo build -p rumurule-helper" >&2
@@ -36,8 +56,10 @@ if [ ! -x "$xray" ]; then
     exit 1
 fi
 
+mkdir -p "$work"
+chmod 700 "$work"
 cargo run -q -p rumurule-core --example dump_tun -- "$store" "$index" > "$config"
-chmod 644 "$config"
+chmod 600 "$config"
 rm -f "$stop"
 
 stop_now() {
@@ -57,7 +79,6 @@ pkexec "$helper" run \
     --config "$config" \
     --xray "$xray" \
     --owner $$ \
-    --stop-file "$stop" \
     --max-runtime "$limit" \
     --health "$health"
 code=$?

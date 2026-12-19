@@ -27,16 +27,16 @@ The package installs the GUI, the helper, the polkit action and a pinned Xray co
 cargo run --manifest-path src-tauri/Cargo.toml
 ```
 
-Packages install the same layout into `/usr/bin`, `/usr/lib/rumurule` and `/usr/share`; see [`packaging/README.md`](packaging/README.md).
+Packages install the same layout into `/usr/bin`, `/usr/lib/rumurule` and `/usr/share`; see [`packaging/README.md`](packaging/README.md). Update the GUI and helper as one package. When running a development build from `target/release`, the GUI still calls the installed system helper; rebuild and run `sudo ./scripts/install-helper.sh` after changing the helper.
 
 ## Servers
 
-- Paste a `vless://`, `vmess://`, `trojan://`, `ss://` or `hysteria2://` link, or a subscription URL. Subscriptions may return a link list (plain or base64) or a JSON array of ready-made Xray configs; both are imported.
+- Paste a `vless://`, `vmess://`, `trojan://`, `ss://`, `hysteria2://` or `hy2://` link, or a subscription URL. Subscriptions may return a link list (plain or base64) or a JSON array of ready-made Xray configs; both are imported and normalized to the client's fixed loopback ports.
 - A panel's `profile-title` header becomes the group name. Links that are not part of a subscription stay under **Saved servers**.
 - Each subscription header collapses its list, shows the server count and has its own latency and refresh buttons. Its `⋯` menu offers test, refresh, rename and remove; a server's menu offers test, rename, pin and remove.
-- **Settings -> Tunnel -> Check all** probes every server through the tunnel with the current split rules behind a dimmed overlay and lands on Servers, then marks each row: ✓ works, ? slow or answered on the second try, ✗ dead. Hover a mark for the reason.
+- **Settings -> Server health -> Check all** probes every server through the tunnel behind a dimmed overlay and lands on Servers, then marks each row: ✓ works, ? slow or answered on the second try, ✗ dead. Hover a mark for the reason. The probe ignores split rules so a bypassed test destination cannot make a dead server look alive.
 - Each row shows a latency probe. **Settings -> Ping** picks the method: an HTTP GET through the server, a direct TCP handshake, or system ICMP. The proxy probe starts a throwaway Xray instance and supports `default`, `double` and `keep-alive` modes plus a custom test URL. Hysteria is UDP-based, so TCP and proxy probes show `udp`; ICMP still works.
-- Subscription requests carry a stable device id (HWID) by default, because some panels bind a subscription to one device. Toggle it in **Settings**; **Reset** generates a new id.
+- Subscription requests carry a stable device id (HWID) by default, because some panels bind a subscription to one device. Toggle it or press **Reset** in **About**.
 - Saved servers live in `~/.config/slop.rumurule/profiles.json`, settings in `settings.json`.
 
 ## Status tab
@@ -64,9 +64,12 @@ TUN needs `CAP_NET_ADMIN`, which the GUI does not have. The **rumurule-helper** 
 Development install:
 
 ```sh
+./scripts/fetch-xray.sh
 cargo build --release -p rumurule-helper
 sudo ./scripts/install-helper.sh
 ```
+
+The script installs the helper and polkit action and, when no system core is present, copies the fetched Xray core to `/usr/lib/rumurule/xray`. TUN only runs a root-owned core, so a user-local copy under `~/.local/share` is used in proxy mode only.
 
 How the helper owns the tunnel, resolves outbound domains and handles FakeDNS, MTU and shutdown is described in [`docs/tun.md`](docs/tun.md).
 
@@ -87,15 +90,15 @@ The status tab and the server list hide IP endpoints by default: they show the l
 
 ## Architecture
 
-RumuRule is a Rust workspace in three parts. `crates/core` holds link parsing, Xray config building, subscriptions and storage, and has no Tauri dependency, so it can be tested on its own and reused by both clients. `src-tauri` is the thin bridge to the interface: commands, the Xray process, the system proxy, TUN and the tray; on Android the same crate exposes the VPN plugin. `ui` is plain ES modules over the DOM, with no framework.
+RumuRule is a Rust workspace in four parts: `crates/core` holds link parsing, Xray config building, subscriptions and storage, with no Tauri dependency, so it can be tested on its own and shared with the Android client in [Sho1don/rumurule-mobile](https://github.com/Sho1don/rumurule-mobile); `src-tauri` is the thin bridge to the interface: commands, the Xray process, the system proxy, TUN and the tray; `ui` is plain ES modules over the DOM, with no framework; `helper` is the small root process for TUN.
 
-The desktop TUN path runs a separate `helper` binary through `pkexec`, so the window never runs as root. On Android the core runs as the app user, `VpnService` provides the tun descriptor, and a userspace bridge turns its packets into proxy connections.
+The desktop TUN path runs `helper` through `pkexec`, so the window never runs as root. The helper only accepts a root-owned Xray core, one fixed interface and the exact config shape generated by the app; the Android VPN client lives in its own repository.
 
 ## Data
 
-Servers, subscriptions and settings live under `$XDG_CONFIG_HOME/slop.rumurule` on Linux and in the app's private storage on Android: `profiles.json`, `settings.json` and the generated `xray.json`.
+Servers, subscriptions and settings live under `$XDG_CONFIG_HOME/slop.rumurule`: `profiles.json`, `settings.json` and the generated `xray.json` / `xray-tun.json`. The directory is kept at `0700` and files carrying credentials at `0600`.
 
-The store is JSON on purpose: the data is small, every change writes a temporary file and renames it, so a crash cannot leave a half-written store, and a subscription can be copied or restored by hand. A database enters when history does - pings, health checks, logs - and that is a later step, not a reason to add one now.
+The store and settings are JSON on purpose: the data is small, every change writes a temporary file and renames it, so a crash cannot leave a half-written file, and a subscription can be copied or restored by hand. A database enters when history does - pings, health checks, logs - and that is a later step, not a reason to add one now.
 
 ## API and external services
 
@@ -103,7 +106,7 @@ A subscription request carries HWID headers (`x-hwid`, `x-device-os`, `x-device-
 
 The panel may answer with a plain or base64 link list, a JSON array of ready-made Xray configs, or an error message repeated for every server, and all three are handled. Headers such as `profile-title`, `subscription-userinfo` and `sub-info-*` provide the group name, traffic, expiry and the provider's block.
 
-The update check reads the GitHub Releases API for the matching repository: [Sho1don/rumurule](https://github.com/Sho1don/rumurule) on Linux and [Sho1don/rumurule-mobile](https://github.com/Sho1don/rumurule-mobile) on Android.
+The desktop update check reads the GitHub Releases API of [Sho1don/rumurule](https://github.com/Sho1don/rumurule) and offers only stable releases as updates; a pre-release build still sees the next stable release when it is published. The Android client checks its own repository, [Sho1don/rumurule-mobile](https://github.com/Sho1don/rumurule-mobile).
 
 ## Home network
 
@@ -115,10 +118,14 @@ If the home server has a public address instead, the opposite works too: add the
 
 ## Xray lookup order
 
+Proxy mode looks for Xray in this order:
+
 1. `RUMURULE_XRAY` environment variable
 2. `$XDG_DATA_HOME/slop.rumurule/bin/xray`
 3. `/usr/lib/rumurule/xray`
 4. `xray` from `PATH`
+
+TUN runs Xray as root and only accepts a root-owned, non-writable binary: `RUMURULE_XRAY` if it passes that check, then `/usr/lib/rumurule/xray`, then a root-owned `xray` from `PATH`. The user-local copy installed by `scripts/fetch-xray.sh` is for proxy mode; packages provide the root-owned core for TUN.
 
 ## Debugging
 
@@ -133,9 +140,9 @@ cargo run -p rumurule-core --example fetch_sub -- https://example.com/sub
 - `src-tauri/` – thin Tauri bridge: commands, system proxy, Xray sidecar, TUN session, KDE theme.
 - `ui/` – frontend: ES modules in `js/`, styles in `css/`.
 - `helper/` – the small root process that owns Xray in TUN mode.
-- `packaging/` – PKGBUILD, `.desktop`, polkit action and icons.
+- `packaging/` – PKGBUILD, Debian build script, `.desktop`, polkit action, icons and the bundled Xray license.
 - `scripts/` – `fetch-xray.sh`, `install-helper.sh`, `tun-test.sh`.
 
 ## License
 
-GNU Affero General Public License v3.0 only. See [LICENSE](LICENSE) and [NOTICE](NOTICE). If you run a modified version as a network service, section 13 requires you to offer its source code to the users of that service.
+GNU Affero General Public License v3.0 only. See [LICENSE](LICENSE) and [NOTICE](NOTICE). Packages also ship the Xray core license text (`Xray-MPL-2.0.txt`). If you run a modified version as a network service, section 13 requires you to offer its source code to the users of that service.

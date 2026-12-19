@@ -34,10 +34,10 @@ pub fn available() -> bool {
         .unwrap_or(false)
 }
 
-/// Raw values (`'none'`, `10809`, `['localhost']`) before any change.
-pub fn snapshot() -> Option<Vec<Entry>> {
+/// Raw values (`'none'`, `10809`, `['localhost']`) before any change; a failed read aborts the enable instead of leaving values we cannot restore.
+pub fn snapshot() -> Result<Option<Vec<Entry>>, String> {
     if !available() {
-        return None;
+        return Ok(None);
     }
 
     let mut entries = Vec::with_capacity(KEYS.len());
@@ -45,9 +45,10 @@ pub fn snapshot() -> Option<Vec<Entry>> {
         let output = Command::new("gsettings")
             .args(["get", schema, key])
             .output()
-            .ok()?;
+            .map_err(|e| format!("cannot run gsettings: {e}"))?;
         if !output.status.success() {
-            return None;
+            let error = String::from_utf8_lossy(&output.stderr).trim().to_string();
+            return Err(format!("gsettings failed for {schema} {key}: {error}"));
         }
         entries.push(Entry {
             schema: schema.into(),
@@ -55,7 +56,7 @@ pub fn snapshot() -> Option<Vec<Entry>> {
             value: String::from_utf8_lossy(&output.stdout).trim().to_string(),
         });
     }
-    Some(entries)
+    Ok(Some(entries))
 }
 
 pub fn apply(endpoints: Endpoints) -> Result<(), String> {

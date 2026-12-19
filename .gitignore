@@ -17,8 +17,7 @@ packaging/*.rpm
 # makepkg keeps its VCS mirror next to the recipe.
 packaging/RumuRule/
 
-# Generated for the AUR upload and the release asset.
-packaging/.SRCINFO
+# Release checksums stay out of git; .SRCINFO is tracked for AUR.
 packaging/*.sha256
 
 # Android lives in the rumurule-mobile repository.

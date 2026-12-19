@@ -3,16 +3,22 @@
 Ideas beyond the current Linux proxy-mode milestone. Nothing here is a
 commitment; order and scope can change.
 
+## Subscriptions
+
+- **Automatic subscription refresh.** Refresh saved subscriptions on launch
+  and on a schedule instead of only through the refresh button, so new servers
+  appear without a manual check. Add a setting to turn automatic refresh off.
+
 ## TUN and routing
 
 - **Done: TUN mode + privileged helper.** Built-in Xray TUN, `rumurule-helper`
   started through `pkexec`, one polkit approval for `slop.rumurule.tunnel`,
-  routes, DNS takeover and a watchdog. Remaining work is packaging.
+  routes, DNS takeover and a watchdog; packaged for Arch and Debian.
 - **Done: bypass the proxy server IP.** `autoOutboundsInterface: "auto"` binds
   Xray sockets to the physical interface, so traffic to the server never loops
   back into the tunnel. Loopback and private ranges stay on the direct outbound.
-- **Local proxy connection.** Expose the local SOCKS/HTTP endpoints next to TUN,
-  so selected apps can bypass the tunnel without disconnecting.
+- **Done: local proxy connection.** The local SOCKS/HTTP endpoints stay next to
+  TUN, so selected apps can use the proxy while the tunnel is up.
 - **Kill switch.** Block traffic outside the tunnel while it is running, and
   decide what happens when Xray dies.
 - **TUN settings.** MTU, tunnel subnet, IPv4/IPv6 routing and DNS takeover

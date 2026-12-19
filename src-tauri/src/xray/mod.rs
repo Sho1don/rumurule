@@ -5,6 +5,7 @@ mod output;
 
 use std::{
     fs,
+    io::Write,
     path::{Path, PathBuf},
     process::Child,
     sync::Mutex,
@@ -12,12 +13,15 @@ use std::{
     time::Duration,
 };
 
+#[cfg(unix)]
+use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+
 use serde::Serialize;
 use tauri::{AppHandle, Emitter};
 
 use rumurule_core::config;
 
-use binary::{config_path, find_binary};
+use binary::{config_path, find_binary, find_tun_binary};
 
 pub(crate) use binary::apply_asset_dir;
 pub(crate) use output::{stream_output, stream_output_tail, Tail};
@@ -28,6 +32,40 @@ use crate::tun::{self, Session as TunSession};
 /// Path to the Xray binary, reused by throwaway latency probe instances.
 pub fn binary_path(app: &AppHandle) -> Result<PathBuf, String> {
     find_binary(app)
+}
+
+/// Root-owned Xray binary for TUN mode.
+pub fn tun_binary_path(app: &AppHandle) -> Result<PathBuf, String> {
+    find_tun_binary(app)
+}
+
+fn prepare_private_dir(path: &Path) -> Result<(), String> {
+    let Some(dir) = path.parent() else {
+        return Ok(());
+    };
+    fs::create_dir_all(dir).map_err(|e| format!("cannot create {}: {e}", dir.display()))?;
+    #[cfg(unix)]
+    fs::set_permissions(dir, fs::Permissions::from_mode(0o700))
+        .map_err(|e| format!("cannot protect {}: {e}", dir.display()))?;
+    Ok(())
+}
+
+/// Write a config that carries server credentials with owner-only permissions instead of the default umask.
+fn write_private(path: &Path, body: &[u8]) -> Result<(), String> {
+    prepare_private_dir(path)?;
+    let _ = fs::remove_file(path);
+    let mut options = fs::OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    options.mode(0o600);
+    let mut file = options
+        .open(path)
+        .map_err(|e| format!("cannot write {}: {e}", path.display()))?;
+    file.write_all(body)
+        .map_err(|e| format!("cannot write {}: {e}", path.display()))?;
+    file.sync_all()
+        .map_err(|e| format!("cannot sync {}: {e}", path.display()))?;
+    Ok(())
 }
 
 /// Release of the resolved binary, e.g. `26.11.9`, for the settings panel.
@@ -180,14 +218,10 @@ impl XrayManager {
 
         let binary = find_binary(app)?;
         let config_path = config_path(app)?;
-        if let Some(dir) = config_path.parent() {
-            fs::create_dir_all(dir).map_err(|e| format!("cannot create {}: {e}", dir.display()))?;
-        }
         stop_orphans(&binary, &config_path);
 
         let body = serde_json::to_vec_pretty(config).map_err(|e| e.to_string())?;
-        fs::write(&config_path, body)
-            .map_err(|e| format!("cannot write {}: {e}", config_path.display()))?;
+        write_private(&config_path, &body)?;
         emit_progress(app, 0.25, "checking the config");
         check_config(&binary, &config_path)?;
         emit_progress(app, 0.35, "starting Xray");
@@ -244,15 +278,12 @@ impl XrayManager {
         self.stop()?;
         emit_progress(app, 0.1, "preparing config");
 
-        let binary = find_binary(app)?;
+        let binary = tun_binary_path(app)?;
         let path = tun::config_path(app)?;
-        if let Some(dir) = path.parent() {
-            fs::create_dir_all(dir).map_err(|e| format!("cannot create {}: {e}", dir.display()))?;
-        }
 
         let config = config::tun_config(base, tun::has_ipv6_default_route());
         let body = serde_json::to_vec_pretty(&config).map_err(|e| e.to_string())?;
-        fs::write(&path, body).map_err(|e| format!("cannot write {}: {e}", path.display()))?;
+        write_private(&path, &body)?;
         emit_progress(app, 0.15, "checking the config");
         check_config(&binary, &path)?;
         emit_progress(app, 0.2, "starting the helper");
@@ -279,6 +310,7 @@ impl XrayManager {
     /// Stop the running Xray process, if any.
     pub fn stop(&self) -> Result<Status, String> {
         let mut inner = self.inner.lock().expect("xray state poisoned");
+        let previous_since = inner.since;
         inner.since = None;
         match inner.running.take() {
             Some(Running::Proxy(mut child)) => {
@@ -286,7 +318,13 @@ impl XrayManager {
                 let _ = child.wait();
             }
             #[cfg(desktop)]
-            Some(Running::Tun(mut session)) => session.stop(),
+            Some(Running::Tun(mut session)) => {
+                if let Err(error) = session.stop() {
+                    inner.running = Some(Running::Tun(session));
+                    inner.since = previous_since;
+                    return Err(error);
+                }
+            }
             None => {}
         }
         Ok(Status::proxy(
@@ -336,7 +374,9 @@ impl XrayManager {
                     // Stopping waits for the root helper, so never block a status poll on it.
                     inner.died = true;
                     inner.since = None;
-                    thread::spawn(move || session.stop());
+                    thread::spawn(move || {
+                        let _ = session.stop();
+                    });
                 }
             }
             None => {}
