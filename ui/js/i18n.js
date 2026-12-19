@@ -46,6 +46,7 @@ const DICTIONARY = {
     "ping.ms": "{ms} ms",
     "ping.fail": "fail",
     "ping.udp": "udp",
+    "ping.udpHint": "Hysteria is UDP-based; TCP and proxy probes are not applicable, ICMP still works.",
     "ping.pending": "…",
     "ping.measure": "Measure {kind} latency",
     "units.mb": "MB",
@@ -54,7 +55,7 @@ const DICTIONARY = {
     "subs.expired": "expired",
 
     "check.checking": "Checking this server…",
-    "check.ok": "Works with the current split",
+    "check.ok": "Works through the tunnel",
     "check.barely": "Works, but barely",
     "check.unreachable": "Not reachable",
     "check.unreachableReason": "Not reachable: {reason}",
@@ -108,7 +109,7 @@ const DICTIONARY = {
     "settings.tunHint": "Route every application through the server.",
     "settings.health": "Server health",
     "settings.healthHint":
-      "Probe every server through the tunnel with the current split rules. The marks appear in Servers.",
+      "Probe every server through the tunnel. The marks appear in Servers.",
     "settings.checkAll": "Check all",
     "settings.systemProxy": "System proxy",
     "settings.systemProxyHint":
@@ -252,6 +253,7 @@ const DICTIONARY = {
     "ping.ms": "{ms} мс",
     "ping.fail": "fail",
     "ping.udp": "udp",
+    "ping.udpHint": "Hysteria работает по UDP; TCP- и прокси-проба не подходят, ICMP по-прежнему работает.",
     "ping.pending": "…",
     "ping.measure": "Измерить задержку {kind}",
     "units.mb": "МБ",
@@ -260,7 +262,7 @@ const DICTIONARY = {
     "subs.expired": "истекла",
 
     "check.checking": "Проверяем сервер…",
-    "check.ok": "Работает с текущим сплитом",
+    "check.ok": "Работает через туннель",
     "check.barely": "Работает, но слабовато",
     "check.unreachable": "Недоступен",
     "check.unreachableReason": "Не достучаться: {reason}",
@@ -314,7 +316,7 @@ const DICTIONARY = {
     "settings.tunHint": "Направлять все приложения через сервер.",
     "settings.health": "Доступность серверов",
     "settings.healthHint":
-      "Проверять каждый сервер через туннель с текущими правилами сплита. Отметки появятся в «Серверах».",
+      "Проверять каждый сервер через туннель. Отметки появятся в «Серверах».",
     "settings.checkAll": "Проверить все",
     "settings.systemProxy": "Системный прокси",
     "settings.systemProxyHint":

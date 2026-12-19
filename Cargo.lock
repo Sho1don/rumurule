@@ -3331,7 +3331,7 @@ dependencies = [
 
 [[package]]
 name = "rumurule"
-version = "1.0.0"
+version = "1.0.1-pre"
 dependencies = [
  "android_logger",
  "clap",
@@ -3355,7 +3355,7 @@ dependencies = [
 
 [[package]]
 name = "rumurule-core"
-version = "1.0.0"
+version = "1.0.1-pre"
 dependencies = [
  "base64 0.22.1",
  "percent-encoding",
@@ -3371,7 +3371,7 @@ dependencies = [
 
 [[package]]
 name = "rumurule-helper"
-version = "1.0.0"
+version = "1.0.1-pre"
 dependencies = [
  "libc",
  "serde_json",

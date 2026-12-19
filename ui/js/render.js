@@ -136,7 +136,9 @@ function pingButton(entry, pings) {
   button.dataset.action = "ping";
   button.dataset.pingId = entry.id;
   button.dataset.state = pingTone(state);
-  button.title = state?.error ?? t("ping.measure", { kind: "TCP" });
+  button.title = state?.skipped
+    ? t("ping.udpHint")
+    : (state?.error ?? t("ping.measure", { kind: "TCP" }));
   return button;
 }
 

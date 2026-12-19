@@ -5,6 +5,9 @@ use std::{
 
 use serde::{Deserialize, Serialize};
 
+#[cfg(unix)]
+use std::os::unix::fs::OpenOptionsExt;
+
 /// Settings file name inside the application config directory.
 pub const FILE_NAME: &str = "settings.json";
 
@@ -173,12 +176,25 @@ impl Settings {
         }
     }
 
+    /// Write settings atomically and readable only by the owner.
     pub fn save(&self, path: &Path) -> Result<(), String> {
         if let Some(dir) = path.parent() {
             fs::create_dir_all(dir).map_err(|e| e.to_string())?;
         }
         let body = serde_json::to_vec_pretty(self).map_err(|e| e.to_string())?;
-        fs::write(path, body).map_err(|e| e.to_string())
+        let tmp = path.with_extension("json.tmp");
+        let _ = fs::remove_file(&tmp);
+        {
+            let mut options = fs::OpenOptions::new();
+            options.write(true).create_new(true);
+            #[cfg(unix)]
+            options.mode(0o600);
+            let mut file = options.open(&tmp).map_err(|e| e.to_string())?;
+            use std::io::Write;
+            file.write_all(&body).map_err(|e| e.to_string())?;
+            file.sync_all().map_err(|e| e.to_string())?;
+        }
+        fs::rename(&tmp, path).map_err(|e| e.to_string())
     }
 
     /// Fresh device id; the user can reset it when a panel keeps the old binding.
@@ -221,6 +237,12 @@ mod tests {
 
         assert_eq!(loaded.hwid, settings.hwid);
         assert!(loaded.hwid_enabled);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = fs::metadata(&path).unwrap().permissions().mode() & 0o777;
+            assert_eq!(mode, 0o600);
+        }
         let _ = fs::remove_dir_all(&dir);
     }
 

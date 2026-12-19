@@ -10,6 +10,30 @@ use std::{
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
+#[cfg(unix)]
+use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+
+#[cfg(unix)]
+fn private_file(path: &Path) -> Result<fs::File, Error> {
+    fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .mode(0o600)
+        .open(path)
+        .map_err(|source| Error::Write {
+            path: path.to_path_buf(),
+            source,
+        })
+}
+
+#[cfg(not(unix))]
+fn private_file(path: &Path) -> Result<fs::File, Error> {
+    fs::File::create(path).map_err(|source| Error::Write {
+        path: path.to_path_buf(),
+        source,
+    })
+}
+
 pub use crate::model::{Entry, Subscription};
 
 #[derive(Debug, thiserror::Error)]
@@ -40,7 +64,12 @@ pub struct Store {
 impl Store {
     pub fn load(path: &Path) -> Result<Self, Error> {
         match fs::read_to_string(path) {
-            Ok(raw) => serde_json::from_str(&raw).map_err(Error::Parse),
+            Ok(raw) => {
+                // Existing installs wrote this file with the default umask; tighten it as soon as it is read.
+                #[cfg(unix)]
+                let _ = fs::set_permissions(path, fs::Permissions::from_mode(0o600));
+                serde_json::from_str(&raw).map_err(Error::Parse)
+            }
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Self::default()),
             Err(source) => Err(Error::Read {
                 path: path.to_path_buf(),
@@ -49,7 +78,7 @@ impl Store {
         }
     }
 
-    /// Persist the store, replacing the file atomically.
+    /// Persist the store atomically, readable only by the owner.
     pub fn save(&self, path: &Path) -> Result<(), Error> {
         if let Some(dir) = path.parent() {
             fs::create_dir_all(dir).map_err(|source| Error::Write {
@@ -61,10 +90,8 @@ impl Store {
         let body = serde_json::to_vec_pretty(self).map_err(Error::Parse)?;
         let tmp = path.with_extension("json.tmp");
         {
-            let mut file = fs::File::create(&tmp).map_err(|source| Error::Write {
-                path: tmp.clone(),
-                source,
-            })?;
+            let _ = fs::remove_file(&tmp);
+            let mut file = private_file(&tmp)?;
             file.write_all(&body).map_err(|source| Error::Write {
                 path: tmp.clone(),
                 source,
@@ -165,6 +192,12 @@ mod tests {
         let loaded = Store::load(&path).unwrap();
         assert_eq!(loaded.entries.len(), 1);
         assert_eq!(loaded.entries[0].profile.server, "example.com");
+
+        #[cfg(unix)]
+        {
+            let mode = fs::metadata(&path).unwrap().permissions().mode() & 0o777;
+            assert_eq!(mode, 0o600);
+        }
 
         let _ = fs::remove_dir_all(&dir);
     }

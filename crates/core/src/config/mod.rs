@@ -40,22 +40,7 @@ pub fn build_config(profile: &Profile) -> Value {
 
     json!({
         "log": { "loglevel": "warning", "access": "none" },
-        "inbounds": [
-            {
-                "tag": "socks",
-                "listen": "127.0.0.1",
-                "port": SOCKS_PORT,
-                "protocol": "socks",
-                "settings": { "auth": "noauth", "udp": true }
-            },
-            {
-                "tag": "http",
-                "listen": "127.0.0.1",
-                "port": HTTP_PORT,
-                "protocol": "http",
-                "settings": {}
-            }
-        ],
+        "inbounds": local_inbounds(),
         "outbounds": [
             proxy,
             { "tag": "direct", "protocol": "freedom" },
@@ -68,29 +53,133 @@ pub fn build_config(profile: &Profile) -> Value {
     })
 }
 
-/// Prepare a subscription config for the local proxy ports: FakeDNS answers from a pool nothing outside a TUN can reach, so its resolver and sniffing hook are dropped.
+/// The two loopback inbounds the client itself needs; subscription configs are not allowed to add their own.
+fn local_inbounds() -> Value {
+    json!([
+        {
+            "tag": "socks",
+            "listen": "127.0.0.1",
+            "port": SOCKS_PORT,
+            "protocol": "socks",
+            "settings": { "auth": "noauth", "udp": true }
+        },
+        {
+            "tag": "http",
+            "listen": "127.0.0.1",
+            "port": HTTP_PORT,
+            "protocol": "http",
+            "settings": {}
+        }
+    ])
+}
+
+/// Top-level sections a subscription config may keep; API, metrics, policy and metadata cannot shape client traffic through our local proxy.
+const SAFE_TOP_LEVEL: [&str; 7] = [
+    "log",
+    "dns",
+    "inbounds",
+    "outbounds",
+    "routing",
+    "observatory",
+    "burstObservatory",
+];
+
+fn sanitize_top_level(object: &mut serde_json::Map<String, Value>) {
+    object.retain(|key, _| SAFE_TOP_LEVEL.contains(&key.as_str()));
+}
+
+/// Drop TLS client-certificate file references so a remote config cannot make Xray read local files.
+fn strip_file_keys(value: &mut Value) {
+    match value {
+        Value::Object(map) => {
+            map.remove("certificateFile");
+            map.remove("keyFile");
+            for (key, child) in map.iter_mut() {
+                if key == "certificates"
+                    && let Some(items) = child.as_array_mut()
+                {
+                    items.retain(|item| !contains_file_key(item));
+                }
+                strip_file_keys(child);
+            }
+        }
+        Value::Array(items) => {
+            for item in items {
+                strip_file_keys(item);
+            }
+        }
+        _ => {}
+    }
+}
+
+fn contains_file_key(value: &Value) -> bool {
+    match value {
+        Value::Object(map) => {
+            map.contains_key("certificateFile")
+                || map.contains_key("keyFile")
+                || map.values().any(contains_file_key)
+        }
+        Value::Array(items) => items.iter().any(contains_file_key),
+        _ => false,
+    }
+}
+
+/// Normalize any stored config into a safe local-proxy config: fixed loopback inbounds, no FakeDNS, no file paths or extra listeners, and private ranges kept off the tunnel.
 pub fn proxy_config(base: &Value) -> Value {
     let mut config = base.clone();
     let Some(object) = config.as_object_mut() else {
         return base.clone();
     };
     object.remove("fakedns");
-
+    sanitize_top_level(object);
+    object.insert(
+        "log".into(),
+        json!({ "loglevel": "warning", "access": "none" }),
+    );
+    object.insert("inbounds".into(), local_inbounds());
     if let Some(servers) = object
         .get_mut("dns")
         .and_then(|dns| dns.get_mut("servers"))
         .and_then(Value::as_array_mut)
     {
-        servers.retain(|server| server.as_str() != Some("fakedns"));
+        servers.retain(|server| match server {
+            Value::String(address) => address != "fakedns",
+            Value::Object(map) => map.get("address").and_then(Value::as_str) != Some("fakedns"),
+            _ => true,
+        });
+    }
+    if let Some(outbounds) = object.get_mut("outbounds") {
+        strip_file_keys(outbounds);
     }
 
-    if let Some(inbounds) = object.get_mut("inbounds").and_then(Value::as_array_mut) {
-        for inbound in inbounds {
-            if let Some(overrides) = inbound
-                .pointer_mut("/sniffing/destOverride")
-                .and_then(Value::as_array_mut)
-            {
-                overrides.retain(|item| item.as_str() != Some("fakedns"));
+    let direct = split::direct_tag(&config);
+    let has_direct = config["outbounds"].as_array().is_some_and(|outbounds| {
+        outbounds
+            .iter()
+            .any(|outbound| outbound["tag"].as_str() == Some(direct.as_str()))
+    });
+    if has_direct {
+        let Some(object) = config.as_object_mut() else {
+            return config;
+        };
+        let routing = object
+            .entry("routing")
+            .or_insert_with(|| json!({ "domainStrategy": "IPIfNonMatch", "rules": [] }));
+        if let Some(map) = routing.as_object_mut() {
+            let rules = map.entry("rules").or_insert_with(|| json!([]));
+            if let Some(list) = rules.as_array_mut() {
+                let route = json!({
+                    "type": "field",
+                    "ip": routing::private_ranges(),
+                    "outboundTag": direct
+                });
+                let exists = list.iter().any(|rule| {
+                    rule["ip"] == routing::private_ranges()
+                        && rule["outboundTag"].as_str() == Some(direct.as_str())
+                });
+                if !exists {
+                    list.insert(0, route);
+                }
             }
         }
     }
@@ -139,20 +228,13 @@ pub fn tun_config(base: &Value, ipv6: bool) -> Value {
 
     object.insert("dns".into(), tunnel_dns(base, ipv6));
 
-    let mut rules = vec![
-        json!({
-            "type": "field",
-            "inboundTag": ["tun"],
-            "ip": routing::private_ranges(),
-            "outboundTag": direct_tag
-        }),
-        json!({
-            "type": "field",
-            "inboundTag": ["tun"],
-            "port": 53,
-            "outboundTag": dns_tag
-        }),
-    ];
+    // The base config already keeps private ranges direct (build_config or proxy_config); adding that rule here again would override Only rules that intentionally tunnel private networks such as a home LAN.
+    let mut rules = vec![json!({
+        "type": "field",
+        "inboundTag": ["tun"],
+        "port": 53,
+        "outboundTag": dns_tag
+    })];
     if let Some(existing) = base["routing"]["rules"].as_array() {
         rules.extend(existing.iter().cloned());
     }
@@ -213,6 +295,13 @@ pub fn tun_config(base: &Value, ipv6: bool) -> Value {
         }
         ]),
     );
+
+    if let Some(object) = config.as_object_mut() {
+        sanitize_top_level(object);
+        if let Some(outbounds) = object.get_mut("outbounds") {
+            strip_file_keys(outbounds);
+        }
+    }
 
     config
 }
@@ -401,9 +490,53 @@ mod tests {
         let config = super::proxy_config(&base);
         assert!(config.get("fakedns").is_none());
         assert_eq!(config["dns"]["servers"], json!(["94.140.14.14"]));
-        assert_eq!(config["inbounds"][0]["sniffing"]["destOverride"], json!(["tls"]));
+        let inbounds = config["inbounds"].as_array().unwrap();
+        assert_eq!(inbounds.len(), 2);
+        assert_eq!(inbounds[0]["protocol"], "socks");
+        assert_eq!(inbounds[0]["listen"], "127.0.0.1");
+        assert_eq!(inbounds[0]["port"], SOCKS_PORT);
+        assert_eq!(inbounds[1]["protocol"], "http");
+        assert_eq!(inbounds[1]["port"], HTTP_PORT);
         // The source stays untouched for callers that still need the tunnel.
         assert!(base.get("fakedns").is_some());
+    }
+
+    #[test]
+    fn proxy_config_strips_unsafe_sections_and_file_paths() {
+        let base = json!({
+            "log": { "access": "/tmp/access.log", "error": "/tmp/error.log" },
+            "api": { "tag": "api", "services": ["HandlerService"] },
+            "policy": { "levels": {} },
+            "remarks": "panel metadata",
+            "outbounds": [
+                {
+                    "tag": "proxy",
+                    "protocol": "vless",
+                    "streamSettings": {
+                        "tlsSettings": {
+                            "certificates": [
+                                { "certificateFile": "/etc/shadow", "keyFile": "/etc/shadow" }
+                            ]
+                        }
+                    }
+                },
+                { "tag": "direct", "protocol": "freedom" }
+            ],
+            "routing": { "rules": [] }
+        });
+        let config = super::proxy_config(&base);
+        assert_eq!(config["log"], json!({ "loglevel": "warning", "access": "none" }));
+        assert!(config.get("api").is_none());
+        assert!(config.get("policy").is_none());
+        assert!(config.get("remarks").is_none());
+        let text = config.to_string();
+        assert!(!text.contains("certificateFile"));
+        assert!(!text.contains("keyFile"));
+        assert!(!text.contains("/etc/shadow"));
+        assert_eq!(config["outbounds"][0]["protocol"], "vless");
+        assert_eq!(config["outbounds"].as_array().unwrap().len(), 2);
+        assert_eq!(config["routing"]["rules"][0]["ip"], routing::private_ranges());
+        assert_eq!(config["routing"]["rules"][0]["outboundTag"], "direct");
     }
 
     #[test]
@@ -439,8 +572,8 @@ mod tests {
         assert!(inbounds.iter().any(|inbound| inbound["protocol"] == "socks"));
         assert!(inbounds.iter().any(|inbound| inbound["protocol"] == "http"));
         assert_eq!(config["routing"]["domainStrategy"], "AsIs");
-        assert_eq!(config["routing"]["rules"].as_array().unwrap().len(), 3);
-        assert_eq!(config["routing"]["rules"][0]["outboundTag"], "DIRECT");
+        assert_eq!(config["routing"]["rules"].as_array().unwrap().len(), 2);
+        assert_eq!(config["routing"]["rules"][1]["outboundTag"], "DIRECT");
         assert_eq!(inline_dns_rule(&config), "dns");
         assert!(config["outbounds"]
             .as_array()
@@ -704,6 +837,30 @@ mod tests {
         assert!(config["outbounds"][0]["streamSettings"]["tlsSettings"]
             .get("allowInsecure")
             .is_none());
+    }
+
+    #[test]
+    fn tun_only_can_tunnel_listed_private_networks() {
+        let mut base = build_config(&profile());
+        let split = crate::SplitTunnel {
+            mode: crate::SplitMode::Only,
+            entries: vec!["10.0.0.0/8".into()],
+        };
+        apply_split(&mut base, &split);
+        let config = tun_config(&base, false);
+        let rules = config["routing"]["rules"].as_array().unwrap();
+        assert!(!rules.iter().any(|rule| {
+            rule["outboundTag"] == "direct" && rule["ip"] == routing::private_ranges()
+        }));
+        let listed = rules
+            .iter()
+            .position(|rule| rule["ip"] == json!(["10.0.0.0/8"]) && rule["outboundTag"] == "proxy")
+            .expect("listed subnet rule");
+        let catch_all = rules
+            .iter()
+            .position(|rule| rule["network"] == "tcp,udp" && rule["outboundTag"] == "direct")
+            .expect("only catch-all");
+        assert!(listed < catch_all);
     }
 
     #[test]

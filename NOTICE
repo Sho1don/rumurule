@@ -18,11 +18,11 @@ modified version over a network must be offered its corresponding source code.
 
 Third-party components shipped with or used by RumuRule:
 
-- Xray-core — https://github.com/XTLS/Xray-core — Mozilla Public License 2.0
-- Tauri — https://tauri.app — MIT or Apache License 2.0
-- Rust standard library and crates — https://crates.io — MIT or Apache License 2.0
-- WebKitGTK — https://webkitgtk.org — GNU LGPL 2.1 or later
-- GTK — https://gtk.org — GNU LGPL 2.1 or later
+- Xray-core - https://github.com/XTLS/Xray-core - Mozilla Public License 2.0
+- Tauri - https://tauri.app - MIT or Apache License 2.0
+- Rust standard library and crates - https://crates.io - MIT or Apache License 2.0
+- WebKitGTK - https://webkitgtk.org - GNU LGPL 2.1 or later
+- GTK - https://gtk.org - GNU LGPL 2.1 or later
 
 These components keep their own licenses and are not relicensed by RumuRule.
 Full license texts are distributed alongside the application packages.

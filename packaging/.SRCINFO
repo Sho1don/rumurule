@@ -1,0 +1,28 @@
+pkgbase = rumurule
+	pkgdesc = VPN client with a TUN interface and a local SOCKS/HTTP proxy (Material You, Xray core)
+	pkgver = 1.0.1pre
+	pkgrel = 1
+	url = https://github.com/Sho1don/RumuRule
+	arch = x86_64
+	arch = aarch64
+	license = AGPL-3.0-only
+	makedepends = cargo
+	makedepends = git
+	makedepends = pkgconf
+	depends = gtk3
+	depends = webkit2gtk-4.1
+	depends = libayatana-appindicator
+	depends = polkit
+	depends = iproute2
+	optdepends = xray: use a system core instead of the bundled one
+	options = !lto
+	source_x86_64 = git+https://github.com/Sho1don/RumuRule.git#tag=v1.0.1-pre
+	source_x86_64 = Xray.zip::https://github.com/XTLS/Xray-core/releases/download/v26.11.9/Xray-linux-64.zip
+	sha256sums_x86_64 = SKIP
+	sha256sums_x86_64 = b651f7e1d9966ee2c1b1ee1bf8b52c72771824d3065dce96bbc8bcc19ed95f82
+	source_aarch64 = git+https://github.com/Sho1don/RumuRule.git#tag=v1.0.1-pre
+	source_aarch64 = Xray.zip::https://github.com/XTLS/Xray-core/releases/download/v26.11.9/Xray-linux-arm64-v8a.zip
+	sha256sums_aarch64 = SKIP
+	sha256sums_aarch64 = 64ed6858982a7f5eb85d88b811089063bd4f17561f4c8f44e0f1dc8e6f6430be
+
+pkgname = rumurule

@@ -44,18 +44,19 @@ pub fn apply(config: &mut Value, split: &SplitTunnel) {
             "outboundTag": tag
         }));
     }
-    let existing = config["routing"]["rules"]
-        .as_array()
-        .cloned()
-        .unwrap_or_default();
-    rules.extend(existing);
-    // "Only" needs the inverse last: whatever the list did not match leaves through the physical link, and a later rule would pull it back.
+    // "Only" owns the whole routing table: existing rules could otherwise tunnel traffic the list did not match, and the final direct catch-all would be unreachable.
     if split.mode == SplitMode::Only {
         rules.push(json!({
             "type": "field",
             "network": "tcp,udp",
             "outboundTag": direct_tag(config)
         }));
+    } else {
+        let existing = config["routing"]["rules"]
+            .as_array()
+            .cloned()
+            .unwrap_or_default();
+        rules.extend(existing);
     }
     if !config["routing"].is_object() {
         config["routing"] = json!({ "domainStrategy": "IPIfNonMatch" });
@@ -64,7 +65,7 @@ pub fn apply(config: &mut Value, split: &SplitTunnel) {
 }
 
 /// The outbound that skips the tunnel: `direct` in our configs, whatever a subscription calls its freedom outbound (`DIRECT`) in theirs.
-fn direct_tag(config: &Value) -> String {
+pub(super) fn direct_tag(config: &Value) -> String {
     let Some(outbounds) = config["outbounds"].as_array() else {
         return "direct".into();
     };
@@ -225,6 +226,21 @@ mod tests {
         let last = rules.last().unwrap();
         assert_eq!(last["outboundTag"], "direct");
         assert_eq!(last["network"], "tcp,udp");
+    }
+
+    #[test]
+    fn only_drops_existing_rules_that_would_tunnel_unlisted_traffic() {
+        let mut value = config();
+        value["routing"]["rules"] = json!([{
+            "type": "field",
+            "network": "tcp,udp",
+            "outboundTag": "proxy"
+        }]);
+        apply(&mut value, &split(SplitMode::Only, &["work.example"]));
+        let rules = value["routing"]["rules"].as_array().unwrap();
+        assert_eq!(rules.len(), 2);
+        assert_eq!(rules[0]["outboundTag"], "proxy");
+        assert_eq!(rules[1]["outboundTag"], "direct");
     }
 
     #[test]

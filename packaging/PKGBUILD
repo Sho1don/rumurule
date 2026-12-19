@@ -4,12 +4,13 @@
 # reproducible and does not depend on an AUR core that may move. Set
 # RUMURULE_XRAY=/usr/bin/xray to use a system core instead.
 #
-# The application comes from the release tag itself, so the recipe can sit in
-# the tree it builds and the AUR copy stays byte-identical to it.
+# Arch pkgver cannot contain a hyphen, so the pre-release app version
+# 1.0.1-pre is packaged as 1.0.1pre and still sorts before 1.0.1.
 pkgname=rumurule
-pkgver=1.0.0
+pkgver=1.0.1pre
 # A git source keeps the repository name, which is capitalized.
 _repo=RumuRule
+_tag=v1.0.1-pre
 pkgrel=1
 pkgdesc="VPN client with a TUN interface and a local SOCKS/HTTP proxy (Material You, Xray core)"
 arch=('x86_64' 'aarch64')
@@ -24,8 +25,8 @@ makedepends=('cargo' 'git' 'pkgconf')
 optdepends=('xray: use a system core instead of the bundled one')
 _xrayver=26.11.9
 
-# A git source needs no checksum; the tag pins the tree instead.
-_source="git+$url.git#tag=v$pkgver"
+# A git source needs no checksum; the release tag pins the tree instead.
+_source="git+$url.git#tag=$_tag"
 
 source_x86_64=("$_source"
                "Xray.zip::https://github.com/XTLS/Xray-core/releases/download/v$_xrayver/Xray-linux-64.zip")
@@ -40,9 +41,13 @@ sha256sums_aarch64=('SKIP'
 build() {
     cd "$srcdir/$_repo"
     # makepkg.conf may carry -march=native for C and -C target-cpu=native for
-    # Rust, and both end up in the binary. The package must run on any x86_64
-    # CPU, so the build ignores them and keeps the generic baseline.
-    RUSTFLAGS="-C opt-level=3 -C target-cpu=x86-64" \
+    # Rust, and both end up in the binary. Keep the generic baseline for the
+    # target architecture instead of forcing x86-64 flags on aarch64.
+    local rustflags="-C opt-level=3"
+    if [ "$CARCH" = "x86_64" ]; then
+        rustflags="$rustflags -C target-cpu=x86-64"
+    fi
+    RUSTFLAGS="$rustflags" \
         CFLAGS="-O2" CXXFLAGS="-O2" cargo build --release --locked
 }
 
@@ -69,4 +74,6 @@ package() {
 
     install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
     install -Dm644 NOTICE "$pkgdir/usr/share/licenses/$pkgname/NOTICE"
+    install -Dm644 packaging/licenses/Xray-MPL-2.0.txt \
+        "$pkgdir/usr/share/licenses/$pkgname/Xray-MPL-2.0.txt"
 }

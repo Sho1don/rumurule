@@ -1,6 +1,9 @@
 //! User settings and the device identity used for subscription requests.
 
-use std::{path::PathBuf, sync::Mutex};
+use std::{fs, path::PathBuf, sync::Mutex};
+
+#[cfg(unix)]
+use std::os::unix::fs::PermissionsExt;
 
 use tauri::{AppHandle, Emitter, Manager, State};
 
@@ -23,6 +26,10 @@ impl SettingsStore {
             .path()
             .app_config_dir()
             .map_err(|e| format!("cannot resolve config dir: {e}"))?;
+        fs::create_dir_all(&dir).map_err(|e| format!("cannot create {}: {e}", dir.display()))?;
+        #[cfg(unix)]
+        fs::set_permissions(&dir, fs::Permissions::from_mode(0o700))
+            .map_err(|e| format!("cannot protect {}: {e}", dir.display()))?;
         let path = Settings::path_in(&dir);
         let settings = Settings::load(&path)?;
         settings.save(&path)?;
@@ -44,7 +51,12 @@ impl SettingsStore {
         let settings = self.snapshot();
         settings.hwid_enabled.then(|| Device {
             hwid: settings.hwid,
-            os: "Linux".into(),
+            os: if cfg!(target_os = "android") {
+                "Android"
+            } else {
+                "Linux"
+            }
+            .into(),
             model: "RumuRule".into(),
             app_version: rumurule_core::AppInfo::VERSION.into(),
         })

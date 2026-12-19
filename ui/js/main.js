@@ -358,7 +358,9 @@ function paintPing(id) {
   const state = pings.get(id);
   badge.textContent = pingLabel(state);
   badge.dataset.state = pingTone(state);
-  badge.title = state?.error ?? t("ping.measure", { kind: pingKind.toUpperCase() });
+  badge.title = state?.skipped
+    ? t("ping.udpHint")
+    : (state?.error ?? t("ping.measure", { kind: pingKind.toUpperCase() }));
 }
 
 // Proxy probes boot a temporary Xray per server, so they run fewer at a time.
@@ -369,6 +371,12 @@ function pingConcurrency() {
 async function pingEntry(entry) {
   if (!entry || !entry.profile.server) return;
   if (pingKind !== "icmp" && !entry.profile.port) return;
+  // Hysteria carries UDP; TCP and proxy probes cannot measure it, ICMP still can.
+  if (entry.profile.protocol === "hysteria" && pingKind !== "icmp") {
+    pings.set(entry.id, { skipped: true });
+    paintPing(entry.id);
+    return;
+  }
   pings.set(entry.id, { pending: true });
   paintPing(entry.id);
 
@@ -482,7 +490,7 @@ async function disconnect() {
 }
 
 async function importSource(value) {
-  if (/^(vless|vmess|trojan|ss):\/\//i.test(value)) {
+  if (/^(vless|vmess|trojan|ss|hysteria2|hy2):\/\//i.test(value)) {
     await invoke("profile_add", { link: value });
   } else {
     await invoke("subscription_add", { url: value });
